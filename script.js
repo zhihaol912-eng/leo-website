@@ -5,7 +5,7 @@ const pages = {
   },
   works: {
     kicker: "02 / CREATIVE OUTPUT", title: "Selected works", art: "art-works",
-    copy: "作品集的入口。<br><br>这里未来可以展示你的项目、设计、摄影、网页实验或其他创作。每一件作品都可以拥有独立的故事页面。<br><br><span class='quiet'>SELECTED WORKS · COMING INTO FOCUS</span>"
+    copy: "作品集的入口。<br><br>这里展示我的项目、设计、摄影、网页实验或其他创作。每一件作品都可以拥有独立的故事页面，目前都没有就是了。<br><br><span class='quiet'>SELECTED WORKS · COMING INTO FOCUS</span>"
   },
   thoughts: {
     kicker: "03 / INNER WORLD", title: "Thoughts", art: "art-thoughts",
@@ -13,7 +13,7 @@ const pages = {
   },
   contact: {
     kicker: "04 / SAY HELLO", title: "Connection", art: "art-contact",
-    copy: "如果你想认识我、交流想法，或者有合作的可能，可以在这里留下联系信息。<br><br><span class='quiet'>联系方式将在你提供邮箱或社交账号后补上。</span>"
+    copy: "如果你想认识我、交流想法，或者有合作的可能，可以在这里留下联系信息。<br><br><span class='quiet'>zhihaol912@gmail.com。</span>"
   }
 };
 const home = document.querySelector("#home");
