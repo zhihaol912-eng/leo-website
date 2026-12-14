@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>LEO · Publisher Studio</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="head">
+      <a class="brand" href="../index.html">LEO<span>.</span></a>
+      <span class="eyebrow">PUBLISHER STUDIO</span>
+    </header>
+
+    <section id="setup-warning" class="panel warning" hidden>
+      <h1>还差最后一项连接</h1>
+      <p>先把 Supabase 项目地址和 Publishable Key 填入网站根目录的 <code>supabase-config.js</code>，再刷新此页面。</p>
+      <p class="muted">这里只能使用 publishable / anon key。绝对不要填写 service_role 或 secret key。</p>
+    </section>
+
+    <section id="login-panel" class="panel" hidden>
+      <p class="eyebrow">PRIVATE ACCESS</p>
+      <h1>发布者登录</h1>
+      <p class="muted">此入口仅供 LEO 网站管理员使用。</p>
+      <form id="login-form">
+        <label for="email">管理员邮箱</label>
+        <input id="email" type="email" value="zhihaol912@gmail.com" autocomplete="username" required>
+        <label for="password">密码</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit">登录管理后台</button>
+      </form>
+      <p id="login-message" class="message" role="status"></p>
+    </section>
+
+    <section id="dashboard" hidden>
+      <div class="welcome">
+        <div><p class="eyebrow">WELCOME BACK</p><h1>内容管理</h1><p id="signed-in-as" class="muted"></p></div>
+        <button id="logout" class="secondary" type="button">退出登录</button>
+      </div>
+      <nav class="tabs" aria-label="管理分类">
+        <button class="tab active" data-tab="pages" type="button">页面文案</button>
+        <button class="tab" data-tab="works" type="button">作品管理</button>
+      </nav>
+
+      <section id="pages-panel" class="panel">
+        <h2>编辑页面内容</h2>
+        <p class="muted">保存后，游客端会读取最新内容。首页主视觉不会被修改。</p>
+        <label for="page-select">选择页面</label>
+        <select id="page-select">
+          <option value="about">About me · 关于我</option>
+          <option value="works">Selected works · 作品</option>
+          <option value="thoughts">Thoughts · 想法</option>
+          <option value="contact">Connection · 联系</option>
+        </select>
+        <label for="page-kicker">页面小标题</label>
+        <input id="page-kicker" maxlength="100">
+        <label for="page-title">页面标题</label>
+        <input id="page-title" maxlength="100">
+        <label for="page-content">正文</label>
+        <textarea id="page-content" rows="9" placeholder="在这里编辑页面文案……"></textarea>
+        <button id="save-page" type="button">保存页面</button>
+        <p id="page-message" class="message" role="status"></p>
+      </section>
+
+      <section id="works-panel" class="panel" hidden>
+        <h2>作品管理</h2>
+        <p class="muted">可新增作品、上传封面图片，也可删除已有作品。</p>
+        <form id="work-form">
+          <label for="work-title">作品名称</label>
+          <input id="work-title" maxlength="120" required>
+          <label for="work-description">作品介绍</label>
+          <textarea id="work-description" rows="4"></textarea>
+          <label for="work-image">作品图片</label>
+          <input id="work-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+          <button type="submit">上传并添加作品</button>
+        </form>
+        <p id="work-message" class="message" role="status"></p>
+        <div id="works-list" class="works-list"></div>
+      </section>
+    </section>
+
+    <footer>LEO · PRIVATE CONTENT MANAGEMENT</footer>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../supabase-config.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
