@@ -58,3 +58,26 @@ next.addEventListener("click", nextPage);
 next.addEventListener("keydown", event => {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); nextPage(); }
 });
+
+(async function syncLeoContent() {
+  const cfg = window.LEO_SUPABASE_CONFIG || {};
+  if (!window.supabase || !cfg.url || !cfg.publishableKey || cfg.url.includes("PASTE_") || cfg.publishableKey.includes("PASTE_")) return;
+  try {
+    const client = window.supabase.createClient(cfg.url, cfg.publishableKey);
+    const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const {data: remotePages, error: pageError} = await client.from("site_pages").select("slug,kicker,title,content_text");
+    if (!pageError && remotePages) remotePages.forEach(row => {
+      if (!pages[row.slug]) return;
+      pages[row.slug].kicker = row.kicker || pages[row.slug].kicker;
+      pages[row.slug].title = row.title || pages[row.slug].title;
+      pages[row.slug].copy = escape(row.content_text || "").replace(/\n/g,"<br>");
+    });
+    const {data: works, error: worksError} = await client.from("site_works").select("title,description,image_url").order("created_at",{ascending:false});
+    if (!worksError && works && works.length) {
+      const cards = works.map(work => '<article class="public-work">' +
+        (work.image_url ? '<img src="' + escape(work.image_url) + '" alt="">' : '') +
+        '<div><strong>' + escape(work.title) + '</strong><p>' + escape(work.description) + '</p></div></article>').join("");
+      pages.works.copy += '<div class="public-works-list">' + cards + '</div>';
+    }
+  } catch (error) { console.warn("LEO cloud content unavailable; using local content.", error); }
+})();
