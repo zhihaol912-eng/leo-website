@@ -25,7 +25,7 @@ async function loadAssets(){
  const current=data||[];
  $("assets-list").innerHTML=ASSET_SLOTS.map(([key,label,desc])=>{
   const a=current.find(x=>x.asset_key===key),preview=a?.image_url?'<img class="asset-preview" src="'+esc(a.image_url)+'" alt="">':'<div class="asset-preview asset-empty">使用网站默认视觉</div>';
-  return '<article class="asset-item"><div class="asset-info"><strong>'+label+'</strong><small>'+desc+'</small>'+preview+'</div><div class="asset-controls"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-asset-file="'+key+'"><button type="button" data-asset-save="'+key+'">上传并应用</button></div></article>';
+  return '<article class="asset-item"><div class="asset-info"><strong>'+label+'</strong><small>'+desc+'</small>'+preview+'</div><div class="asset-controls"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-asset-file="'+key+'"><button type="button" data-asset-save="'+key+'">上传并应用</button><button type="button" class="secondary" data-asset-reset="'+key+'">恢复默认视觉</button></div></article>';
  }).join("");
 }
 $("assets-list").addEventListener("click",async e=>{
@@ -43,7 +43,8 @@ $("assets-list").addEventListener("click",async e=>{
  }catch(error){msg("assets-message","上传失败："+error.message);}
  finally{button.disabled=false;}
 });
-\nfunction resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;msg("work-message","");}
+
+function resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;msg("work-message","");}
 $("new-work").addEventListener("click",()=>{$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});});$("cancel-work").addEventListener("click",resetForm);
 $("works-list").addEventListener("click",async e=>{const edit=e.target.dataset.edit,del=e.target.dataset.delete;if(edit){const w=works.find(x=>String(x.id)===edit);if(!w)return;$("work-id").value=w.id;$("work-title").value=w.title||"";$("work-category").value=w.category||"PROJECT";$("work-year").value=w.year||"";$("work-role").value=w.role_text||"";$("work-description").value=w.description||"";$("work-content").value=w.content_text||"";$("work-url").value=w.project_url||"";$("work-featured").checked=!!w.featured;$("work-order").value=w.sort_order||0;$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});}if(del&&confirm("确定删除这件作品吗？")){const {error}=await client.from("site_works").delete().eq("id",del);msg("work-message",error?"删除失败："+error.message:"作品已删除。");if(!error)await loadWorks();}});
 async function upload(file){if(!file)return null;if(file.size>10*1024*1024)throw new Error("单张图片不能超过 10 MB。");const path=Date.now()+"-"+Math.random().toString(36).slice(2,8)+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"-");const {error}=await client.storage.from("leo-media").upload(path,file,{upsert:false});if(error)throw error;return client.storage.from("leo-media").getPublicUrl(path).data.publicUrl;}
