@@ -29,7 +29,7 @@ async function loadAssets(){
  }).join("");
 }
 $("assets-list").addEventListener("click",async e=>{
- const key=e.target.dataset.assetSave;if(!key)return;
+ const resetKey=e.target.dataset.assetReset;if(resetKey){const {error}=await client.from("site_assets").delete().eq("asset_key",resetKey);if(error){msg("assets-message","恢复失败："+error.message);return;}msg("assets-message","已恢复网站默认视觉。");await loadAssets();return;}const key=e.target.dataset.assetSave;if(!key)return;
  const input=$("assets-list").querySelector('[data-asset-file="'+key+'"]'),file=input?.files?.[0];
  if(!file){msg("assets-message","请先选择一张图片。");return;}
  const button=e.target;button.disabled=true;msg("assets-message","正在上传图片……");
