@@ -5,7 +5,7 @@ main{max-width:1120px;margin:auto;padding:0 clamp(20px,5vw,60px) 55px}.scene{dis
 @keyframes appear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 .hero-photo{width:100%;aspect-ratio:16/9;min-height:220px;margin:18px 0 12px;border:1px solid #ffffff18;border-radius:16px;background:url("leo-hero.png") center/cover no-repeat;box-shadow:0 25px 80px #0009}
 .intro{text-align:center;padding:35px 0 42px}.eyebrow{font-size:10px;letter-spacing:.3em;color:#a1a1aa}
-h1{font-size:clamp(90px,18vw,170px);font-weight:300;letter-spacing:-.09em;line-height:.95;margin:20px 0}
+h1{font-size:clamp(90px,18vw,170px);font-weight:300;letter-spacing:-.045em;line-height:1.02;margin:20px 0;padding-inline:.08em;overflow:visible}
 .subtitle{font-size:11px;letter-spacing:.22em;color:var(--muted)}.rule{height:1px;width:40px;background:#555;margin:30px auto 20px}.hint{font-size:10px;letter-spacing:.25em;color:#777}
 .gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .tile{position:relative;min-height:240px;border:1px solid #ffffff18;border-radius:18px;overflow:hidden;cursor:pointer;transition:transform .45s,border-color .45s;background-size:cover;background-position:center}
