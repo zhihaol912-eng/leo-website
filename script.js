@@ -24,6 +24,7 @@ document.querySelector("#detail-copy").addEventListener("click",e=>{const c=e.ta
 const brand=document.querySelector("#brand-back");brand.addEventListener("click",goHome);brand.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();goHome();}});
 function nextPage(){const ids=Object.keys(pages),i=ids.indexOf(detail.dataset.current);showPage(ids[(i+1)%ids.length]);}
 const next=document.querySelector("#next-page");next.addEventListener("click",nextPage);next.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();nextPage();}});
+renderWorks();
 (async function syncLeoContent(){const cfg=window.LEO_SUPABASE_CONFIG||{};if(!window.supabase||!cfg.url||!cfg.publishableKey)return;try{const client=window.supabase.createClient(cfg.url,cfg.publishableKey);
 const {data:remotePages,error:pageError}=await client.from("site_pages").select("slug,kicker,title,content_text");if(!pageError&&remotePages)remotePages.forEach(r=>{if(!pages[r.slug])return;pages[r.slug].kicker=r.kicker||pages[r.slug].kicker;pages[r.slug].title=r.title||pages[r.slug].title;if(r.slug!=="works")pages[r.slug].copy=esc(r.content_text||"").replace(/\n/g,"<br>");});
 const {data:works,error}=await client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false});if(!error&&works)portfolioWorks=works;renderWorks();
