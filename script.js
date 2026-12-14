@@ -5,7 +5,7 @@ const pages = {
   },
   works: {
     kicker: "02 / CREATIVE OUTPUT", title: "Selected works", art: "art-works",
-    copy: "作品集的入口。<br><br>这里展示我的项目、设计、摄影、网页实验或其他创作。每一件作品都可以拥有独立的故事页面，目前都没有就是了。<br><br><span class='quiet'>SELECTED WORKS · COMING INTO FOCUS</span>"
+    copy: "作品集的入口。<br><br>这里将持续收录我的项目、设计、摄影、网页实验与其他创作。每一件作品都可以拥有独立的介绍与记录。<br><br><span class='quiet'>SELECTED WORKS · COMING INTO FOCUS</span>"
   },
   thoughts: {
     kicker: "03 / INNER WORLD", title: "Thoughts", art: "art-thoughts",
