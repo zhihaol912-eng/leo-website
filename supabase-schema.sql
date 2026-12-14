@@ -56,10 +56,18 @@ grant insert, update, delete on public.site_pages, public.site_works to authenti
 grant usage, select on all sequences in schema public to authenticated;
 
 insert into public.site_pages (slug, kicker, title, content_text) values
-('about', '01 / THE PERSON', 'About me', '你好，我是李志豪。\n\n这是我的个人空间，也是一个持续更新的自我记录。\n\n我相信一个人不必被几行简介定义。这里会慢慢放进我的经历、兴趣、想法，以及那些值得留下的瞬间。'),
+('about', '01 / THE PERSON', 'About me', '你好，我是李志豪。
+
+这是我的个人空间，也是一个持续更新的自我记录。
+
+我相信一个人不必被几行简介定义。这里会慢慢放进我的经历、兴趣、想法，以及那些值得留下的瞬间。'),
 ('works', '02 / CREATIVE OUTPUT', 'Selected works', '这里将持续收录我的项目、设计、摄影、网页实验与其他创作。每一件作品都可以拥有独立的介绍与记录。'),
-('thoughts', '03 / INNER WORLD', 'Thoughts', '一些想法，一些问题，一些还没有答案的事情。\n\n记录正在发生的思考，也记录那些慢慢改变我的观点。'),
-('contact', '04 / SAY HELLO', 'Connection', '如果你想认识我、交流想法，或者有合作的可能，可以通过以下邮箱联系我。\n\nzhihaol912@gmail.com')
+('thoughts', '03 / INNER WORLD', 'Thoughts', '一些想法，一些问题，一些还没有答案的事情。
+
+记录正在发生的思考，也记录那些慢慢改变我的观点。'),
+('contact', '04 / SAY HELLO', 'Connection', '如果你想认识我、交流想法，或者有合作的可能，可以通过以下邮箱联系我。
+
+zhihaol912@gmail.com')
 on conflict (slug) do nothing;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -86,4 +94,18 @@ create policy "Admin can delete LEO media" on storage.objects
   for delete to authenticated
   using (bucket_id = 'leo-media' and (auth.jwt() ->> 'email') = 'zhihaol912@gmail.com');
 
-\n-- Visual asset manager: homepage hero, navigation tiles, and page covers.\ncreate table if not exists public.site_assets (\n  asset_key text primary key,\n  label text not null default '',\n  image_url text not null default '',\n  updated_at timestamptz not null default now()\n);\nalter table public.site_assets enable row level security;\ndrop policy if exists "Public can read site assets" on public.site_assets;\ncreate policy "Public can read site assets" on public.site_assets for select to anon, authenticated using (true);\ndrop policy if exists "Admin can manage site assets" on public.site_assets;\ncreate policy "Admin can manage site assets" on public.site_assets for all to authenticated using ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com') with check ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com');\ngrant select on public.site_assets to anon, authenticated;\ngrant insert, update, delete on public.site_assets to authenticated;\n
+
+-- Visual asset manager: homepage hero, navigation tiles, and page covers.
+create table if not exists public.site_assets (
+  asset_key text primary key,
+  label text not null default '',
+  image_url text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.site_assets enable row level security;
+drop policy if exists "Public can read site assets" on public.site_assets;
+create policy "Public can read site assets" on public.site_assets for select to anon, authenticated using (true);
+drop policy if exists "Admin can manage site assets" on public.site_assets;
+create policy "Admin can manage site assets" on public.site_assets for all to authenticated using ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com') with check ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com');
+grant select on public.site_assets to anon, authenticated;
+grant insert, update, delete on public.site_assets to authenticated;
