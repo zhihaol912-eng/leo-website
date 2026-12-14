@@ -117,6 +117,25 @@
     show("works-panel", tab.dataset.tab === "works");
   }));
 
+  $("forgot-password").addEventListener("click", async () => {
+    const email = $("email").value.trim();
+    if (email.toLowerCase() !== ADMIN) { setMessage("login-message", "请输入管理员邮箱后再申请重置。"); return; }
+    setMessage("login-message", "正在发送密码重置邮件……");
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
+    setMessage("login-message", error ? "发送失败：" + error.message : "如果该邮箱已注册，请检查收件箱和垃圾邮件文件夹。");
+  });
+
+  $("recovery-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const password = $("new-password").value;
+    if (password !== $("confirm-password").value) { setMessage("recovery-message", "两次输入的密码不一致。"); return; }
+    const { error } = await client.auth.updateUser({ password });
+    if (error) { setMessage("recovery-message", "更新失败：" + error.message); return; }
+    setMessage("recovery-message", "密码已更新，请返回登录页面使用新密码登录。");
+    await client.auth.signOut();
+    show("recovery-panel", false); show("login-panel", true);
+  });
+
   $("login-form").addEventListener("submit", async e => {
     e.preventDefault();
     setMessage("login-message", "正在登录……");
@@ -135,7 +154,9 @@
     if (data.session) showDashboard(data.session.user);
     else show("login-panel", true);
   });
-  client.auth.onAuthStateChange((_event, session) => {
-    if (session?.user) showDashboard(session.user);
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      show("login-panel", false); show("dashboard", false); show("recovery-panel", true);
+    } else if (session?.user) showDashboard(session.user);
   });
 })();
