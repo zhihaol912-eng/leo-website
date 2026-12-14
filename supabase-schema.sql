@@ -16,6 +16,15 @@ create table if not exists public.site_works (
   title text not null,
   description text not null default '',
   image_url text not null default '',
+  category text not null default 'PROJECT',
+  cover_image_url text not null default '',
+  gallery_urls jsonb not null default '[]'::jsonb,
+  project_url text not null default '',
+  year text not null default '',
+  sort_order integer not null default 0,
+  featured boolean not null default false,
+  role_text text not null default '',
+  content_text text not null default '',
   created_at timestamptz not null default now()
 );
 
