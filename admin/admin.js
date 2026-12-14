@@ -1,162 +1,21 @@
 (() => {
-  const cfg = window.LEO_SUPABASE_CONFIG || {};
-  const ready = window.supabase && cfg.url && cfg.publishableKey &&
-    !cfg.url.includes("PASTE_") && !cfg.publishableKey.includes("PASTE_");
-  const $ = id => document.getElementById(id);
-  const show = (id, yes) => { $(id).hidden = !yes; };
-  const ADMIN = "zhihaol912@gmail.com";
-  if (!ready) { show("setup-warning", true); return; }
-
-  const client = window.supabase.createClient(cfg.url, cfg.publishableKey);
-  let pages = [];
-  const setMessage = (id, msg) => { $(id).textContent = msg; };
-
-  function escapeHtml(value) {
-    return String(value ?? "").replace(/[&<>"']/g, c => ({
-      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-    }[c]));
-  }
-
-  async function showDashboard(user) {
-    if (!user || user.email?.toLowerCase() !== ADMIN) {
-      await client.auth.signOut();
-      show("dashboard", false); show("login-panel", true);
-      setMessage("login-message", "此账号没有发布者权限。");
-      return;
-    }
-    if (!user.email_confirmed_at) {
-      await client.auth.signOut();
-      show("login-panel", true);
-      setMessage("login-message", "请先完成邮箱验证，再登录管理后台。");
-      return;
-    }
-    show("login-panel", false); show("dashboard", true);
-    $("signed-in-as").textContent = user.email;
-    await loadPages();
-    await loadWorks();
-  }
-
-  async function loadPages() {
-    const { data, error } = await client.from("site_pages").select("*").order("slug");
-    if (error) { setMessage("page-message", "读取失败：" + error.message); return; }
-    pages = data || [];
-    await selectPage($("page-select").value);
-  }
-
-  async function selectPage(slug) {
-    let page = pages.find(p => p.slug === slug);
-    if (!page) {
-      const { data, error } = await client.from("site_pages").select("*").eq("slug", slug).maybeSingle();
-      if (error) { setMessage("page-message", error.message); return; }
-      page = data;
-    }
-    $("page-kicker").value = page?.kicker || "";
-    $("page-title").value = page?.title || "";
-    $("page-content").value = page?.content_text || "";
-    setMessage("page-message", "");
-  }
-
-  $("page-select").addEventListener("change", e => selectPage(e.target.value));
-  $("save-page").addEventListener("click", async () => {
-    const button = $("save-page"); button.disabled = true;
-    const slug = $("page-select").value;
-    const record = {slug, kicker:$("page-kicker").value.trim(), title:$("page-title").value.trim(), content_text:$("page-content").value, updated_at:new Date().toISOString()};
-    const { error } = await client.from("site_pages").upsert(record, {onConflict:"slug"});
-    button.disabled = false;
-    setMessage("page-message", error ? "保存失败：" + error.message : "保存成功。游客端刷新后即可看到更新。");
-    if (!error) await loadPages();
-  });
-
-  async function loadWorks() {
-    const { data, error } = await client.from("site_works").select("*").order("created_at", {ascending:false});
-    if (error) { setMessage("work-message", "读取作品失败：" + error.message); return; }
-    $("works-list").innerHTML = (data || []).map(work => `
-      <article class="work-item">
-        ${work.image_url ? `<img src="${escapeHtml(work.image_url)}" alt="">` : '<div class="placeholder"></div>'}
-        <div class="meta"><strong>${escapeHtml(work.title)}</strong><p>${escapeHtml(work.description)}</p></div>
-        <button type="button" data-delete="${work.id}">删除</button>
-      </article>`).join("") || '<p class="muted">还没有作品。</p>';
-  }
-
-  $("work-form").addEventListener("submit", async e => {
-    e.preventDefault();
-    const button = e.submitter; button.disabled = true;
-    try {
-      const title = $("work-title").value.trim();
-      const description = $("work-description").value.trim();
-      const file = $("work-image").files[0];
-      let image_url = "";
-      if (file) {
-        if (file.size > 10 * 1024 * 1024) throw new Error("图片不能超过 10 MB。");
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-        const path = Date.now() + "-" + safeName;
-        const { error: uploadError } = await client.storage.from("leo-media").upload(path, file, {upsert:false});
-        if (uploadError) throw uploadError;
-        const { data } = client.storage.from("leo-media").getPublicUrl(path);
-        image_url = data.publicUrl;
-      }
-      const { error } = await client.from("site_works").insert({title, description, image_url});
-      if (error) throw error;
-      $("work-form").reset(); setMessage("work-message", "作品已添加。");
-      await loadWorks();
-    } catch (error) { setMessage("work-message", "添加失败：" + error.message); }
-    finally { button.disabled = false; }
-  });
-
-  $("works-list").addEventListener("click", async e => {
-    const id = e.target.dataset.delete;
-    if (!id || !confirm("确定删除这件作品吗？")) return;
-    const { error } = await client.from("site_works").delete().eq("id", id);
-    setMessage("work-message", error ? "删除失败：" + error.message : "作品已删除。");
-    if (!error) await loadWorks();
-  });
-
-  document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
-    show("pages-panel", tab.dataset.tab === "pages");
-    show("works-panel", tab.dataset.tab === "works");
-  }));
-
-  $("forgot-password").addEventListener("click", async () => {
-    const email = $("email").value.trim();
-    if (email.toLowerCase() !== ADMIN) { setMessage("login-message", "请输入管理员邮箱后再申请重置。"); return; }
-    setMessage("login-message", "正在发送密码重置邮件……");
-    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
-    setMessage("login-message", error ? "发送失败：" + error.message : "如果该邮箱已注册，请检查收件箱和垃圾邮件文件夹。");
-  });
-
-  $("recovery-form").addEventListener("submit", async e => {
-    e.preventDefault();
-    const password = $("new-password").value;
-    if (password !== $("confirm-password").value) { setMessage("recovery-message", "两次输入的密码不一致。"); return; }
-    const { error } = await client.auth.updateUser({ password });
-    if (error) { setMessage("recovery-message", "更新失败：" + error.message); return; }
-    setMessage("recovery-message", "密码已更新，请返回登录页面使用新密码登录。");
-    await client.auth.signOut();
-    show("recovery-panel", false); show("login-panel", true);
-  });
-
-  $("login-form").addEventListener("submit", async e => {
-    e.preventDefault();
-    setMessage("login-message", "正在登录……");
-    const { data, error } = await client.auth.signInWithPassword({
-      email:$("email").value.trim(), password:$("password").value
-    });
-    if (error) { setMessage("login-message", "登录失败：" + error.message); return; }
-    await showDashboard(data.user);
-  });
-  $("logout").addEventListener("click", async () => {
-    await client.auth.signOut(); show("dashboard", false); show("login-panel", true);
-    $("password").value = "";
-  });
-
-  client.auth.getSession().then(({data}) => {
-    if (data.session) showDashboard(data.session.user);
-    else show("login-panel", true);
-  });
-  client.auth.onAuthStateChange((event, session) => {
-    if (event === "PASSWORD_RECOVERY") {
-      show("login-panel", false); show("dashboard", false); show("recovery-panel", true);
-    } else if (session?.user) showDashboard(session.user);
-  });
+const cfg=window.LEO_SUPABASE_CONFIG||{},ready=window.supabase&&cfg.url&&cfg.publishableKey,$=id=>document.getElementById(id),show=(id,yes)=>$(id).hidden=!yes,ADMIN="zhihaol912@gmail.com";
+if(!ready){show("setup-warning",true);return;}const client=window.supabase.createClient(cfg.url,cfg.publishableKey);let pages=[],works=[];const msg=(id,s)=>$(id).textContent=s,esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function showDashboard(user){if(!user||user.email?.toLowerCase()!==ADMIN||!user.email_confirmed_at){await client.auth.signOut();show("dashboard",false);show("login-panel",true);msg("login-message","此账号没有发布者权限或邮箱尚未验证。");return;}show("login-panel",false);show("dashboard",true);$("signed-in-as").textContent=user.email;await loadPages();await loadWorks();}
+async function loadPages(){const {data,error}=await client.from("site_pages").select("*").order("slug");if(error){msg("page-message","读取失败："+error.message);return;}pages=data||[];selectPage($("page-select").value);}
+function selectPage(slug){const p=pages.find(x=>x.slug===slug);$("page-kicker").value=p?.kicker||"";$("page-title").value=p?.title||"";$("page-content").value=p?.content_text||"";msg("page-message","");}
+$("page-select").addEventListener("change",e=>selectPage(e.target.value));
+$("save-page").addEventListener("click",async()=>{const b=$("save-page");b.disabled=true;const slug=$("page-select").value;const {error}=await client.from("site_pages").upsert({slug,kicker:$("page-kicker").value.trim(),title:$("page-title").value.trim(),content_text:$("page-content").value,updated_at:new Date().toISOString()},{onConflict:"slug"});b.disabled=false;msg("page-message",error?"保存失败："+error.message:"保存成功。");if(!error)await loadPages();});
+async function loadWorks(){const {data,error}=await client.from("site_works").select("*").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false});if(error){msg("work-message","读取失败："+error.message);return;}works=data||[];$("works-list").innerHTML=works.map(w=>'<article class="work-item">'+((w.cover_image_url||w.image_url)?'<img src="'+esc(w.cover_image_url||w.image_url)+'" alt="">':'<div class="placeholder"></div>')+'<div class="meta"><strong>'+esc(w.title)+'</strong><p>'+esc(w.category)+' · '+esc(w.year)+(w.featured?' · FEATURED':'')+'</p></div><button type="button" class="secondary" data-edit="'+w.id+'">编辑</button><button type="button" class="danger" data-delete="'+w.id+'">删除</button></article>').join("")||'<p class="muted">还没有作品档案，创建第一件作品吧。</p>';}
+function resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;msg("work-message","");}
+$("new-work").addEventListener("click",()=>{$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});});$("cancel-work").addEventListener("click",resetForm);
+$("works-list").addEventListener("click",async e=>{const edit=e.target.dataset.edit,del=e.target.dataset.delete;if(edit){const w=works.find(x=>String(x.id)===edit);if(!w)return;$("work-id").value=w.id;$("work-title").value=w.title||"";$("work-category").value=w.category||"PROJECT";$("work-year").value=w.year||"";$("work-role").value=w.role_text||"";$("work-description").value=w.description||"";$("work-content").value=w.content_text||"";$("work-url").value=w.project_url||"";$("work-featured").checked=!!w.featured;$("work-order").value=w.sort_order||0;$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});}if(del&&confirm("确定删除这件作品吗？")){const {error}=await client.from("site_works").delete().eq("id",del);msg("work-message",error?"删除失败："+error.message:"作品已删除。");if(!error)await loadWorks();}});
+async function upload(file){if(!file)return null;if(file.size>10*1024*1024)throw new Error("单张图片不能超过 10 MB。");const path=Date.now()+"-"+Math.random().toString(36).slice(2,8)+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"-");const {error}=await client.storage.from("leo-media").upload(path,file,{upsert:false});if(error)throw error;return client.storage.from("leo-media").getPublicUrl(path).data.publicUrl;}
+$("work-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const id=$("work-id").value,old=works.find(w=>String(w.id)===id),coverFile=$("work-cover").files[0],cover=coverFile?await upload(coverFile):null,galleryFiles=Array.from($("work-gallery").files),galleryNew=[];for(const f of galleryFiles)galleryNew.push(await upload(f));const record={title:$("work-title").value.trim(),category:$("work-category").value,year:$("work-year").value.trim(),role_text:$("work-role").value.trim(),description:$("work-description").value.trim(),content_text:$("work-content").value.trim(),project_url:$("work-url").value.trim(),featured:$("work-featured").checked,sort_order:Number($("work-order").value)||0,cover_image_url:cover||(old?.cover_image_url||old?.image_url||""),image_url:cover||(old?.image_url||""),gallery_urls:[...(old?.gallery_urls||[]),...galleryNew]};const result=id?await client.from("site_works").update(record).eq("id",id):await client.from("site_works").insert(record);if(result.error)throw result.error;resetForm();msg("work-message","作品档案已保存。");await loadWorks();}catch(error){msg("work-message","保存失败："+error.message);}finally{b.disabled=false;}});
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));show("pages-panel",t.dataset.tab==="pages");show("works-panel",t.dataset.tab==="works");}));
+$("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(email.toLowerCase()!==ADMIN){msg("login-message","请输入管理员邮箱后再申请重置。");return;}msg("login-message","正在发送密码重置邮件……");const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});msg("login-message",error?"发送失败："+error.message:"如果该邮箱已注册，请检查收件箱和垃圾邮件文件夹。");});
+$("recovery-form").addEventListener("submit",async e=>{e.preventDefault();const p=$("new-password").value;if(p!==$("confirm-password").value){msg("recovery-message","两次输入的密码不一致。");return;}const {error}=await client.auth.updateUser({password:p});if(error){msg("recovery-message","更新失败："+error.message);return;}msg("recovery-message","密码已更新，请返回登录页面。");await client.auth.signOut();show("recovery-panel",false);show("login-panel",true);});
+$("login-form").addEventListener("submit",async e=>{e.preventDefault();msg("login-message","正在登录……");const {data,error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){msg("login-message","登录失败："+error.message);return;}await showDashboard(data.user);});
+$("logout").addEventListener("click",async()=>{await client.auth.signOut();show("dashboard",false);show("login-panel",true);$("password").value="";});
+client.auth.getSession().then(({data})=>{if(data.session)showDashboard(data.session.user);else show("login-panel",true);});client.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY"){show("login-panel",false);show("dashboard",false);show("recovery-panel",true);}else if(session?.user)showDashboard(session.user);});
 })();
