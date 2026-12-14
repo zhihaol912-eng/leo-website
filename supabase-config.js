@@ -1,7 +1,7 @@
 // LEO Supabase public client configuration.
-// Paste your Project URL and publishable (or legacy anon) key from Supabase.
+// Publishable keys are intended for browser use; database access is protected by RLS.
 // Never put a service_role / secret key in this file.
 window.LEO_SUPABASE_CONFIG = {
-  url: "PASTE_SUPABASE_PROJECT_URL_HERE",
-  publishableKey: "PASTE_SUPABASE_PUBLISHABLE_KEY_HERE"
+  url: "https://llxytugxrluaoxbkzxgn.supabase.co",
+  publishableKey: "sb_publishable_-6wTPhSVUPINxT4Zz8POIw_L4td35B8"
 };
