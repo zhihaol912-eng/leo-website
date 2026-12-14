@@ -1,18 +1,54 @@
 (() => {
 const cfg=window.LEO_SUPABASE_CONFIG||{},ready=window.supabase&&cfg.url&&cfg.publishableKey,$=id=>document.getElementById(id),show=(id,yes)=>$(id).hidden=!yes,ADMIN="zhihaol912@gmail.com";
 if(!ready){show("setup-warning",true);return;}const client=window.supabase.createClient(cfg.url,cfg.publishableKey);let pages=[],works=[];const msg=(id,s)=>$(id).textContent=s,esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function showDashboard(user){if(!user||user.email?.toLowerCase()!==ADMIN||!user.email_confirmed_at){await client.auth.signOut();show("dashboard",false);show("login-panel",true);msg("login-message","此账号没有发布者权限或邮箱尚未验证。");return;}show("login-panel",false);show("dashboard",true);$("signed-in-as").textContent=user.email;await loadPages();await loadWorks();}
+async function showDashboard(user){if(!user||user.email?.toLowerCase()!==ADMIN||!user.email_confirmed_at){await client.auth.signOut();show("dashboard",false);show("login-panel",true);msg("login-message","此账号没有发布者权限或邮箱尚未验证。");return;}show("login-panel",false);show("dashboard",true);$("signed-in-as").textContent=user.email;await loadPages();await loadWorks();await loadAssets();}
 async function loadPages(){const {data,error}=await client.from("site_pages").select("*").order("slug");if(error){msg("page-message","读取失败："+error.message);return;}pages=data||[];selectPage($("page-select").value);}
 function selectPage(slug){const p=pages.find(x=>x.slug===slug);$("page-kicker").value=p?.kicker||"";$("page-title").value=p?.title||"";$("page-content").value=p?.content_text||"";msg("page-message","");}
 $("page-select").addEventListener("change",e=>selectPage(e.target.value));
 $("save-page").addEventListener("click",async()=>{const b=$("save-page");b.disabled=true;const slug=$("page-select").value;const {error}=await client.from("site_pages").upsert({slug,kicker:$("page-kicker").value.trim(),title:$("page-title").value.trim(),content_text:$("page-content").value,updated_at:new Date().toISOString()},{onConflict:"slug"});b.disabled=false;msg("page-message",error?"保存失败："+error.message:"保存成功。");if(!error)await loadPages();});
 async function loadWorks(){const {data,error}=await client.from("site_works").select("*").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false});if(error){msg("work-message","读取失败："+error.message);return;}works=data||[];$("works-list").innerHTML=works.map(w=>'<article class="work-item">'+((w.cover_image_url||w.image_url)?'<img src="'+esc(w.cover_image_url||w.image_url)+'" alt="">':'<div class="placeholder"></div>')+'<div class="meta"><strong>'+esc(w.title)+'</strong><p>'+esc(w.category)+' · '+esc(w.year)+(w.featured?' · FEATURED':'')+'</p></div><button type="button" class="secondary" data-edit="'+w.id+'">编辑</button><button type="button" class="danger" data-delete="'+w.id+'">删除</button></article>').join("")||'<p class="muted">还没有作品档案，创建第一件作品吧。</p>';}
-function resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;msg("work-message","");}
+
+const ASSET_SLOTS=[
+["hero","主页主视觉","首页顶部大幅主图"],
+["about-card","About 入口图","首页 About me 卡片"],
+["works-card","Works 入口图","首页 Selected works 卡片"],
+["thoughts-card","Thoughts 入口图","首页 Thoughts 卡片"],
+["contact-card","Connection 入口图","首页 Connection 卡片"],
+["about-detail","About 详情封面","进入 About 页面后的横幅"],
+["works-detail","Works 详情封面","进入 Works 页面后的横幅"],
+["thoughts-detail","Thoughts 详情封面","进入 Thoughts 页面后的横幅"],
+["contact-detail","Connection 详情封面","进入 Connection 页面后的横幅"]
+];
+async function loadAssets(){
+ const {data,error}=await client.from("site_assets").select("*");
+ if(error){msg("assets-message","读取视觉素材失败："+error.message);return;}
+ const current=data||[];
+ $("assets-list").innerHTML=ASSET_SLOTS.map(([key,label,desc])=>{
+  const a=current.find(x=>x.asset_key===key),preview=a?.image_url?'<img class="asset-preview" src="'+esc(a.image_url)+'" alt="">':'<div class="asset-preview asset-empty">使用网站默认视觉</div>';
+  return '<article class="asset-item"><div class="asset-info"><strong>'+label+'</strong><small>'+desc+'</small>'+preview+'</div><div class="asset-controls"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-asset-file="'+key+'"><button type="button" data-asset-save="'+key+'">上传并应用</button></div></article>';
+ }).join("");
+}
+$("assets-list").addEventListener("click",async e=>{
+ const key=e.target.dataset.assetSave;if(!key)return;
+ const input=$("assets-list").querySelector('[data-asset-file="'+key+'"]'),file=input?.files?.[0];
+ if(!file){msg("assets-message","请先选择一张图片。");return;}
+ const button=e.target;button.disabled=true;msg("assets-message","正在上传图片……");
+ try{
+  const image_url=await upload(file);
+  const label=ASSET_SLOTS.find(x=>x[0]===key)?.[1]||key;
+  const {error}=await client.from("site_assets").upsert({asset_key:key,label,image_url,updated_at:new Date().toISOString()},{onConflict:"asset_key"});
+  if(error)throw error;
+  msg("assets-message",label+"已更新。游客端刷新后即可看到。");
+  await loadAssets();
+ }catch(error){msg("assets-message","上传失败："+error.message);}
+ finally{button.disabled=false;}
+});
+\nfunction resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;msg("work-message","");}
 $("new-work").addEventListener("click",()=>{$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});});$("cancel-work").addEventListener("click",resetForm);
 $("works-list").addEventListener("click",async e=>{const edit=e.target.dataset.edit,del=e.target.dataset.delete;if(edit){const w=works.find(x=>String(x.id)===edit);if(!w)return;$("work-id").value=w.id;$("work-title").value=w.title||"";$("work-category").value=w.category||"PROJECT";$("work-year").value=w.year||"";$("work-role").value=w.role_text||"";$("work-description").value=w.description||"";$("work-content").value=w.content_text||"";$("work-url").value=w.project_url||"";$("work-featured").checked=!!w.featured;$("work-order").value=w.sort_order||0;$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});}if(del&&confirm("确定删除这件作品吗？")){const {error}=await client.from("site_works").delete().eq("id",del);msg("work-message",error?"删除失败："+error.message:"作品已删除。");if(!error)await loadWorks();}});
 async function upload(file){if(!file)return null;if(file.size>10*1024*1024)throw new Error("单张图片不能超过 10 MB。");const path=Date.now()+"-"+Math.random().toString(36).slice(2,8)+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"-");const {error}=await client.storage.from("leo-media").upload(path,file,{upsert:false});if(error)throw error;return client.storage.from("leo-media").getPublicUrl(path).data.publicUrl;}
 $("work-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const id=$("work-id").value,old=works.find(w=>String(w.id)===id),coverFile=$("work-cover").files[0],cover=coverFile?await upload(coverFile):null,galleryFiles=Array.from($("work-gallery").files),galleryNew=[];for(const f of galleryFiles)galleryNew.push(await upload(f));const record={title:$("work-title").value.trim(),category:$("work-category").value,year:$("work-year").value.trim(),role_text:$("work-role").value.trim(),description:$("work-description").value.trim(),content_text:$("work-content").value.trim(),project_url:$("work-url").value.trim(),featured:$("work-featured").checked,sort_order:Number($("work-order").value)||0,cover_image_url:cover||(old?.cover_image_url||old?.image_url||""),image_url:cover||(old?.image_url||""),gallery_urls:[...(old?.gallery_urls||[]),...galleryNew]};const result=id?await client.from("site_works").update(record).eq("id",id):await client.from("site_works").insert(record);if(result.error)throw result.error;resetForm();msg("work-message","作品档案已保存。");await loadWorks();}catch(error){msg("work-message","保存失败："+error.message);}finally{b.disabled=false;}});
-document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));show("pages-panel",t.dataset.tab==="pages");show("works-panel",t.dataset.tab==="works");}));
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));show("pages-panel",t.dataset.tab==="pages");show("works-panel",t.dataset.tab==="works");show("assets-panel",t.dataset.tab==="assets");}));
 $("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(email.toLowerCase()!==ADMIN){msg("login-message","请输入管理员邮箱后再申请重置。");return;}msg("login-message","正在发送密码重置邮件……");const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});msg("login-message",error?"发送失败："+error.message:"如果该邮箱已注册，请检查收件箱和垃圾邮件文件夹。");});
 $("recovery-form").addEventListener("submit",async e=>{e.preventDefault();const p=$("new-password").value;if(p!==$("confirm-password").value){msg("recovery-message","两次输入的密码不一致。");return;}const {error}=await client.auth.updateUser({password:p});if(error){msg("recovery-message","更新失败："+error.message);return;}msg("recovery-message","密码已更新，请返回登录页面。");await client.auth.signOut();show("recovery-panel",false);show("login-panel",true);});
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();msg("login-message","正在登录……");const {data,error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){msg("login-message","登录失败："+error.message);return;}await showDashboard(data.user);});
