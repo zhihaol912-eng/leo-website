@@ -1,3 +1,28 @@
+/* Client-side image optimizer: runs before Supabase Storage upload. */
+const LEO_UPLOAD_LIMIT=9.5*1024*1024;
+function leoFormatBytes(n){return n>=1024*1024?(n/1024/1024).toFixed(2)+" MB":(n/1024).toFixed(0)+" KB";}
+function leoLoadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("无法读取图片文件"));};img.src=url;});}
+async function leoCompressImage(file){
+ if(!file||!file.type.startsWith("image/"))return file;
+ if(file.size<=LEO_UPLOAD_LIMIT)return file;
+ if(file.type==="image/gif"||file.type==="image/svg+xml")throw new Error("GIF/SVG 暂不自动压缩，请先转换为 JPG 或 WebP。");
+ const img=await leoLoadImage(file);let width=img.naturalWidth,height=img.naturalHeight;
+ const transparent=file.type==="image/png"&&await (async()=>{try{const c=document.createElement("canvas");c.width=Math.min(width,32);c.height=Math.min(height,32);const x=c.getContext("2d");x.drawImage(img,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i]<255)return true;}catch(e){}return false;})();
+ const mime=transparent?"image/png":"image/jpeg",ext=transparent?".png":".jpg";
+ const canvas=document.createElement("canvas");let quality=.88,scale=1,blob=null;
+ for(let attempt=0;attempt<24;attempt++){
+  canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+  const ctx=canvas.getContext("2d",{alpha:transparent});if(!transparent){ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);}ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,transparent?undefined:quality));
+  if(blob&&blob.size<=LEO_UPLOAD_LIMIT)break;
+  if(!transparent&&quality>.5){quality-=.1;}else{scale*=.82;quality=.82;}
+ }
+ if(!blob||blob.size>LEO_UPLOAD_LIMIT)throw new Error("图片尺寸过大，自动压缩后仍超过 10MB。请缩小原图后重试。");
+ const stem=file.name.replace(/\.[^.]+$/,"");const out=new File([blob],stem+"-compressed"+ext,{type:mime,lastModified:Date.now()});
+ console.info("[LEO image optimizer]",leoFormatBytes(file.size),"→",leoFormatBytes(out.size),canvas.width+"×"+canvas.height);
+ return out;
+}
+
 (() => {
 const cfg=window.LEO_SUPABASE_CONFIG||{},ready=window.supabase&&cfg.url&&cfg.publishableKey,$=id=>document.getElementById(id),show=(id,yes)=>$(id).hidden=!yes,ADMIN="zhihaol912@gmail.com";
 if(!ready){show("setup-warning",true);return;}const client=window.supabase.createClient(cfg.url,cfg.publishableKey);let pages=[],works=[];const msg=(id,s)=>$(id).textContent=s,esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -49,7 +74,8 @@ $("assets-list").addEventListener("click",async e=>{
 function resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;msg("work-message","");}
 $("new-work").addEventListener("click",()=>{$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});});$("cancel-work").addEventListener("click",resetForm);
 $("works-list").addEventListener("click",async e=>{const edit=e.target.dataset.edit,del=e.target.dataset.delete;if(edit){const w=works.find(x=>String(x.id)===edit);if(!w)return;$("work-id").value=w.id;$("work-title").value=w.title||"";$("work-category").value=w.category||"PROJECT";$("work-year").value=w.year||"";$("work-role").value=w.role_text||"";$("work-description").value=w.description||"";$("work-content").value=w.content_text||"";$("work-url").value=w.project_url||"";$("work-featured").checked=!!w.featured;$("work-order").value=w.sort_order||0;$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});}if(del&&confirm("确定删除这件作品吗？")){const {error}=await client.from("site_works").delete().eq("id",del);msg("work-message",error?"删除失败："+error.message:"作品已删除。");if(!error)await loadWorks();}});
-async function upload(file){if(!file)return null;if(file.size>10*1024*1024)throw new Error("单张图片不能超过 10 MB。");const path=Date.now()+"-"+Math.random().toString(36).slice(2,8)+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"-");const {error}=await client.storage.from("leo-media").upload(path,file,{upsert:false});if(error)throw error;return client.storage.from("leo-media").getPublicUrl(path).data.publicUrl;}
+async function upload(originalFile){
+ const originalSize=originalFile.size;file=await leoCompressImage(originalFile);if(originalSize>file.size)msg("assets-message","图片已自动优化："+leoFormatBytes(originalSize)+" → "+leoFormatBytes(file.size));if(!file)return null;if(file.size>10*1024*1024)throw new Error("单张图片不能超过 10 MB。");const path=Date.now()+"-"+Math.random().toString(36).slice(2,8)+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"-");const {error}=await client.storage.from("leo-media").upload(path,file,{upsert:false});if(error)throw error;return client.storage.from("leo-media").getPublicUrl(path).data.publicUrl;}
 $("work-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const id=$("work-id").value,old=works.find(w=>String(w.id)===id),coverFile=$("work-cover").files[0],cover=coverFile?await upload(coverFile):null,galleryFiles=Array.from($("work-gallery").files),galleryNew=[];for(const f of galleryFiles)galleryNew.push(await upload(f));const record={title:$("work-title").value.trim(),category:$("work-category").value,year:$("work-year").value.trim(),role_text:$("work-role").value.trim(),description:$("work-description").value.trim(),content_text:$("work-content").value.trim(),project_url:$("work-url").value.trim(),featured:$("work-featured").checked,sort_order:Number($("work-order").value)||0,cover_image_url:cover||(old?.cover_image_url||old?.image_url||""),image_url:cover||(old?.image_url||""),gallery_urls:[...(old?.gallery_urls||[]),...galleryNew]};const result=id?await client.from("site_works").update(record).eq("id",id):await client.from("site_works").insert(record);if(result.error)throw result.error;resetForm();msg("work-message","作品档案已保存。");await loadWorks();}catch(error){msg("work-message","保存失败："+error.message);}finally{b.disabled=false;}});
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));show("pages-panel",t.dataset.tab==="pages");show("works-panel",t.dataset.tab==="works");show("assets-panel",t.dataset.tab==="assets");if(t.dataset.tab==="assets")loadAssets();}));
 $("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(email.toLowerCase()!==ADMIN){msg("login-message","请输入管理员邮箱后再申请重置。");return;}msg("login-message","正在发送密码重置邮件……");const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});msg("login-message",error?"发送失败："+error.message:"如果该邮箱已注册，请检查收件箱和垃圾邮件文件夹。");});
