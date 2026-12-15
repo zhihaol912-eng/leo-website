@@ -1,3 +1,14 @@
+let pageContentData={};
+function pageSectionsHtml(slug){
+ const p=pageContentData[slug]||{},base=String(p.content_text||"").trim(),extras=Array.isArray(p.content_sections)?p.content_sections:[];
+ let html=base?esc(base).replace(/\n/g,"<br>"):"";
+ extras.forEach(section=>{
+  const heading=String(section?.heading||"").trim(),body=String(section?.text||"").trim();
+  if(!heading&&!body)return;
+  html+='<section class="page-copy-section">'+(heading?"<h3>"+esc(heading)+"</h3>":"")+(body?"<p>"+esc(body).replace(/\n/g,"<br>")+"</p>":"")+"</section>";
+ });
+ return html;
+}
 const pages={
 about:{kicker:"01 / THE PERSON",title:"About me",art:"art-about",copy:"你好，我是李志豪。<br><br>这是我的个人空间，也是一个持续更新的自我记录。<br><br>我相信一个人不必被几行简介定义。这里会慢慢放进我的经历、兴趣、想法，以及那些值得留下的瞬间。"},
 works:{kicker:"02 / CREATIVE OUTPUT",title:"Selected works",art:"art-works",copy:""},
@@ -9,17 +20,17 @@ let activeWorkCategory=null;
 function categoryLabel(value){const labels={PROJECT:"PROJECTS",DESIGN:"DESIGN",PHOTOGRAPHY:"PHOTOGRAPHY",EXPERIMENT:"EXPERIMENTS",WRITING:"WRITING",OTHER:"OTHER"};return labels[value]||String(value||"PROJECT").toUpperCase();}
 function renderWorks(){
  const ordered=portfolioWorks.slice().sort((a,b)=>Number(!!b.featured)-Number(!!a.featured)||(a.sort_order||0)-(b.sort_order||0));
- if(!ordered.length){pages.works.copy='<div class="works-empty"><span class="eyebrow">THE ARCHIVE IS OPEN</span><p>第一件作品正在路上。</p></div>';return;}
+ if(!ordered.length){pages.works.copy=pageSectionsHtml("works")+'<div class="works-empty"><span class="eyebrow">THE ARCHIVE IS OPEN</span><p>第一件作品正在路上。</p></div>';return;}
  if(!activeWorkCategory){
   const groups=[...new Set(ordered.map(w=>w.category||"PROJECT"))];
   let html='<div class="works-intro"><div><span class="eyebrow">THE CREATIVE ARCHIVE</span><p>从一个方向进入，慢慢看见每件作品背后的想法。</p></div><span class="archive-count">'+String(ordered.length).padStart(2,"0")+' WORKS</span></div><div class="category-grid">';
   groups.forEach((cat,i)=>{const items=ordered.filter(w=>(w.category||"PROJECT")===cat),sample=items.find(w=>w.cover_image_url||w.image_url),cover=sample&&(sample.cover_image_url||sample.image_url);html+='<button class="category-card" type="button" data-category="'+esc(cat)+'"><span class="category-image">'+(cover?'<img src="'+esc(cover)+'" alt="" loading="lazy">':'<span class="work-placeholder"></span>')+'<i>ENTER ARCHIVE ↗</i></span><span class="category-meta"><span class="portfolio-index">'+String(i+1).padStart(2,"0")+' / '+String(items.length).padStart(2,"0")+' ITEMS</span><strong>'+esc(categoryLabel(cat))+'</strong><small>'+esc(items[0]?.description||"A selection of visual explorations")+'</small></span></button>';});
-  pages.works.copy=html+'</div>';return;
+  pages.works.copy=pageSectionsHtml("works")+html+'</div>';return;
  }
  const items=ordered.filter(w=>(w.category||"PROJECT")===activeWorkCategory);
  let html='<div class="works-intro category-heading"><div><button class="archive-back" type="button" data-category-back>← ALL CATEGORIES</button><span class="eyebrow">COLLECTION / '+esc(activeWorkCategory)+'</span><p>'+esc(categoryLabel(activeWorkCategory))+' — '+items.length+' selected works</p></div></div><div class="portfolio-grid">';
  items.forEach((w,i)=>{const cover=w.cover_image_url||w.image_url;html+='<button class="portfolio-card '+(i%3===1?'wide-card':'')+'" type="button" data-work="'+esc(w.id)+'"><span class="portfolio-image">'+(cover?'<img src="'+esc(cover)+'" alt="'+esc(w.title)+'" loading="lazy">':'<span class="work-placeholder"></span>')+'<i>VIEW PROJECT ↗</i></span><span class="portfolio-meta"><span class="portfolio-index">'+String(i+1).padStart(2,"0")+' / '+esc(w.category||"PROJECT")+'</span><strong>'+esc(w.title)+'</strong><small>'+esc(w.year||"")+(w.role_text?' · '+esc(w.role_text):"")+'</small></span></button>';});
- pages.works.copy=html+'</div>';
+ pages.works.copy=pageSectionsHtml("works")+html+'</div>';
 }
 
 function showPage(id){const p=pages[id];if(!p)return;if(id==="works")activeWorkCategory=null;document.querySelector("#detail-back").hidden=true;home.classList.remove("active");detail.classList.add("active");document.querySelector("#detail-kicker").textContent=p.kicker;document.querySelector("#detail-title").textContent=p.title;document.querySelector("#detail-copy").innerHTML=p.copy;const art=document.querySelector("#detail-art");art.className="detail-art "+p.art;art.style.backgroundImage=portfolioAssets[id+"-detail"]?`url("${portfolioAssets[id+"-detail"]}")`:"";detail.dataset.current=id;window.scrollTo({top:0,behavior:"smooth"});}
@@ -114,7 +125,7 @@ renderWorks();
   refreshing=true;
   try{
    const [pageRes,assetRes,workRes,copyRes]=await Promise.all([
-    client.from("site_pages").select("slug,kicker,title,content_text"),
+    client.from("site_pages").select("slug,kicker,title,content_text,content_sections"),
     client.from("site_assets").select("asset_key,image_url"),
     client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false}),
     client.from("site_copy").select("copy_key,copy_value")
@@ -127,9 +138,10 @@ renderWorks();
    applyCopy(nextCopy);
    nextPages.forEach(r=>{
     if(!pages[r.slug])return;
+    pageContentData[r.slug]=r;
     pages[r.slug].kicker=r.kicker||pages[r.slug].kicker;
     pages[r.slug].title=r.title||pages[r.slug].title;
-    if(r.slug!=="works")pages[r.slug].copy=esc(r.content_text||"").replace(/\n/g,"<br>");
+    if(r.slug!=="works")pages[r.slug].copy=pageSectionsHtml(r.slug);
    });
    applyAssets(nextAssets);
    portfolioWorks=nextWorks;
