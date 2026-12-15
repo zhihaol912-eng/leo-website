@@ -1,7 +1,7 @@
--- LEO CMS schema — run once in Supabase Dashboard > SQL Editor.
--- Public visitors can read published pages and works.
--- Only the verified administrator email can create, edit, or delete content.
--- Do not expose a service_role key in browser code.
+-- LEO 内容管理系统数据库结构——在 Supabase 控制台的 SQL 编辑器中执行一次。
+-- 访客可以读取已发布的页面和作品。
+-- 只有通过验证的管理员邮箱才能创建、编辑或删除内容。
+-- 不要在浏览器代码中暴露 service_role 密钥。
 
 create table if not exists public.site_pages (
   slug text primary key,
@@ -95,7 +95,7 @@ create policy "Admin can delete LEO media" on storage.objects
   using (bucket_id = 'leo-media' and (auth.jwt() ->> 'email') = 'zhihaol912@gmail.com');
 
 
--- Visual asset manager: homepage hero, navigation tiles, and page covers.
+-- 视觉素材管理：主页主视觉、导航入口图片和各页面封面。
 create table if not exists public.site_assets (
   asset_key text primary key,
   label text not null default '',
@@ -111,7 +111,7 @@ grant select on public.site_assets to anon, authenticated;
 grant insert, update, delete on public.site_assets to authenticated;
 
 
--- Image history: stores previous and current public image URLs for safe restoration.
+-- 图片历史记录：保存修改前后的公开图片网址，以便安全恢复。
 create table if not exists public.site_image_versions (
   id uuid primary key default gen_random_uuid(),
   scope text not null,
