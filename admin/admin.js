@@ -180,14 +180,14 @@ $("thought-form").addEventListener("submit",async e=>{
 
 const ASSET_SLOTS=[
 ["hero","主页主视觉","首页顶部大幅主图"],
-["about-card","About 入口图","首页 About me 卡片"],
-["works-card","Works 入口图","首页 Selected works 卡片"],
-["thoughts-card","Thoughts 入口图","首页 Thoughts 卡片"],
-["contact-card","Connection 入口图","首页 Connection 卡片"],
-["about-detail","About 详情封面","进入 About 页面后的横幅"],
-["works-detail","Works 详情封面","进入 Works 页面后的横幅"],
-["thoughts-detail","Thoughts 详情封面","进入 Thoughts 页面后的横幅"],
-["contact-detail","Connection 详情封面","进入 Connection 页面后的横幅"]
+["about-card","关于我入口图","首页关于我入口卡片"],
+["works-card","作品集入口图","首页作品集入口卡片"],
+["thoughts-card","想法专栏入口图","首页想法专栏入口卡片"],
+["contact-card","联系入口图","首页联系卡片"],
+["about-detail","关于我详情封面","进入关于我页面后的横幅"],
+["works-detail","作品集详情封面","进入作品集页面后的横幅"],
+["thoughts-detail","想法专栏详情封面","进入想法专栏页面后的横幅"],
+["contact-detail","联系页面详情封面","进入联系页面后的横幅"]
 ];
 let cropState=null,croppedAssets={};
 const cropModal=$("crop-modal"),cropImage=$("crop-image"),cropStage=$("crop-stage");
@@ -228,7 +228,7 @@ $("assets-list").addEventListener("click",async e=>{
 });
 
 
-const COPY_FIELDS=[["home.title","首页主视觉名称","LEO"],["home.eyebrow","首页主标题上方英文","以我的视角，看见世界"],["home.subtitle","首页姓名下方副标题","李志豪 · 个人档案"],["home.hint","首页探索提示","探索生活的片段"],["home.about","首页 About 入口文字","01 — 关于我"],["home.works","首页 Works 入口文字","02 — 作品集"],["home.thoughts","首页 Thoughts 入口文字","03 — 想法专栏"],["home.contact","首页 Connection 入口文字","04 — 联系"],["home.footnote","首页底部提示","无需按钮，尽在探索。"],["header.left","顶部左侧文字","个人数字空间"],["header.right","顶部右侧文字","始于 2026"],["detail.archive","详情页顶部标识","个人档案"],["detail.end","详情页章节结束提示","本篇结束"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.left","网站页脚左侧文字","LEO · 李志豪"],["footer.right","网站页脚右侧文字","由每个瞬间组成"]];
+const COPY_FIELDS=[["home.title","首页主视觉名称","LEO"],["home.eyebrow","首页主标题上方文字","以我的视角，看见世界"],["home.subtitle","首页姓名下方副标题","李志豪 · 个人档案"],["home.hint","首页探索提示","探索生活的片段"],["home.about","首页关于我入口文字","01 — 关于我"],["home.works","首页作品集入口文字","02 — 作品集"],["home.thoughts","首页想法专栏入口文字","03 — 想法专栏"],["home.contact","首页联系入口文字","04 — 联系"],["home.footnote","首页底部提示","无需按钮，尽在探索。"],["header.left","顶部左侧文字","个人数字空间"],["header.right","顶部右侧文字","始于 2026"],["detail.archive","详情页顶部标识","个人档案"],["detail.end","详情页章节结束提示","本篇结束"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.left","网站页脚左侧文字","LEO · 李志豪"],["footer.right","网站页脚右侧文字","由每个瞬间组成"]];
 function copyStyleKey(key){return "style."+key;}
 function parseCopyStyle(value){try{return JSON.parse(value||"{}")||{};}catch(e){return {};}}
 async function loadCopy(){
