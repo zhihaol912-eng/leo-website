@@ -44,6 +44,17 @@ const ASSET_SLOTS=[
 ["thoughts-detail","Thoughts 详情封面","进入 Thoughts 页面后的横幅"],
 ["contact-detail","Connection 详情封面","进入 Connection 页面后的横幅"]
 ];
+let cropState=null,croppedAssets={};
+const cropModal=$("crop-modal"),cropImage=$("crop-image"),cropStage=$("crop-stage");
+function cropAspect(key){if(key==="hero")return 16/9;if(key.endsWith("-detail"))return 16/7;return 4/3;}
+function updateCropPreview(){if(!cropState)return;const z=Number($("crop-zoom").value),x=Number($("crop-x").value),y=Number($("crop-y").value);$("crop-zoom-value").textContent=z.toFixed(2)+"×";cropImage.style.objectPosition=x+"% "+y+"%";cropImage.style.transform="scale("+z+")";}
+function openCrop(key,file){const url=URL.createObjectURL(file);cropState={key,file,url,aspect:cropAspect(key)};cropImage.onload=()=>{cropStage.style.aspectRatio=String(cropState.aspect);$("crop-zoom").value="1";$("crop-x").value="50";$("crop-y").value="50";updateCropPreview();cropModal.hidden=false;};cropImage.src=url;}
+function closeCrop(){cropModal.hidden=true;if(cropState){URL.revokeObjectURL(cropState.url);cropState=null;}}
+$("assets-list").addEventListener("change",e=>{const input=e.target.closest("[data-asset-file]");if(input?.files?.[0])openCrop(input.dataset.assetFile,input.files[0]);});
+["crop-zoom","crop-x","crop-y"].forEach(id=>$(id).addEventListener("input",updateCropPreview));
+$("crop-reset").addEventListener("click",()=>{$("crop-zoom").value="1";$("crop-x").value="50";$("crop-y").value="50";updateCropPreview();});
+$("crop-close").addEventListener("click",closeCrop);
+$("crop-apply").addEventListener("click",async()=>{if(!cropState)return;const {key,file,aspect}=cropState,img=cropImage;const zoom=Number($("crop-zoom").value),px=Number($("crop-x").value)/100,py=Number($("crop-y").value)/100;const iw=img.naturalWidth,ih=img.naturalHeight,sourceAspect=iw/ih;let cw,ch;if(sourceAspect>aspect){ch=ih/zoom;cw=ch*aspect;}else{cw=iw/zoom;ch=cw/aspect;}const sx=(iw-cw)*px,sy=(ih-ch)*py;const canvas=document.createElement("canvas");canvas.width=Math.round(1600);canvas.height=Math.round(1600/aspect);const ctx=canvas.getContext("2d");const png=file.type==="image/png";const mime=png?"image/png":"image/jpeg";ctx.drawImage(img,sx,sy,cw,ch,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,.9));if(!blob){msg("assets-message","图片构图处理失败，请重试。");return;}const out=new File([blob],file.name.replace(/\.[^.]+$/,"")+"-framed."+(png?"png":"jpg"),{type:mime,lastModified:Date.now()});croppedAssets[key]=out;const input=$("assets-list").querySelector('[data-asset-file="'+key+'"]');input.dataset.cropReady="true";closeCrop();msg("assets-message","构图已确认。点击「上传并应用」即可发布裁切后的版本。");});
 async function loadAssets(){
  msg("assets-message","正在读取视觉素材……");
  const {data,error}=await client.from("site_assets").select("*");
@@ -61,7 +72,7 @@ $("assets-list").addEventListener("click",async e=>{
  if(!file){msg("assets-message","请先选择一张图片。");return;}
  const button=e.target;button.disabled=true;msg("assets-message","正在上传图片……");
  try{
-  const image_url=await upload(file);
+  const image_url=await upload(croppedAssets[key]||file);
   const label=ASSET_SLOTS.find(x=>x[0]===key)?.[1]||key;
   const {error}=await client.from("site_assets").upsert({asset_key:key,label,image_url,updated_at:new Date().toISOString()},{onConflict:"asset_key"});
   if(error)throw error;
