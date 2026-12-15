@@ -62,9 +62,10 @@ renderWorks();
   Object.entries(copyTargets).forEach(([key,selector])=>{
    const el=document.querySelector(selector),value=portfolioCopy[key];if(!el)return;
    let cfg={};try{cfg=JSON.parse(portfolioCopy["style."+key]||"{}")||{};}catch(e){}
-   const text=typeof value==="string"&&value.length?value:el.textContent;
+   if(!el.dataset.copyOriginalText)el.dataset.copyOriginalText=el.textContent||"";
+   const text=typeof value==="string"&&value.length?value:el.dataset.copyOriginalText;
    const symbol=(v,side)=>{if(!v)return null;const n=document.createElement("span");n.className="copy-symbol"+(cfg.symbolBlink?" copy-effect-blink":"");n.dataset.copySide=side;n.textContent=v;if(Number(cfg.symbolSize)>=8&&Number(cfg.symbolSize)<=120)n.style.fontSize=Number(cfg.symbolSize)+"px";if(["slow","normal","fast"].includes(cfg.speed))n.dataset.copySpeed=cfg.speed;return n;};
-   const t=document.createElement("span");t.className="copy-text";t.textContent=text;if(cfg.textBlink)t.classList.add("copy-effect-blink");if(["pulse","neon","rainbow","shake"].includes(cfg.effect))t.classList.add("copy-effect-"+cfg.effect);if(/^#[0-9a-f]{6}$/i.test(cfg.color||""))t.style.color=cfg.color;if(cfg.effect==="neon")t.style.textShadow="0 0 7px currentColor,0 0 18px currentColor";if(Number(cfg.fontSize)>=8&&Number(cfg.fontSize)<=120)t.style.fontSize=Number(cfg.fontSize)+"px";if(["slow","normal","fast"].includes(cfg.speed))t.dataset.copySpeed=cfg.speed;
+   const t=document.createElement("span");t.className="copy-text";t.textContent=text;if(cfg.textBlink||cfg.effect==="blink")t.classList.add("copy-effect-blink");if(["pulse","neon","rainbow","shake"].includes(cfg.effect))t.classList.add("copy-effect-"+cfg.effect);if(/^#[0-9a-f]{6}$/i.test(cfg.color||""))t.style.color=cfg.color;if(cfg.effect==="neon")t.style.textShadow="0 0 7px currentColor,0 0 18px currentColor";if(Number(cfg.fontSize)>=8&&Number(cfg.fontSize)<=120)t.style.fontSize=Number(cfg.fontSize)+"px";if(["slow","normal","fast"].includes(cfg.speed))t.dataset.copySpeed=cfg.speed;
    el.replaceChildren(...[symbol(cfg.prefix,"prefix"),t,symbol(cfg.suffix,"suffix")].filter(Boolean));
   });
   let globalCfg={};try{globalCfg=JSON.parse(portfolioCopy["style.__global"]||"{}")||{};}catch(e){}
