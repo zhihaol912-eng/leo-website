@@ -83,7 +83,7 @@ $("assets-list").addEventListener("click",async e=>{
 });
 
 
-const COPY_FIELDS=[["home.eyebrow","首页主标题上方英文","A WORLD THROUGH MY EYES"],["home.subtitle","首页姓名下方副标题","李志豪 · PERSONAL ARCHIVE"],["home.hint","首页探索提示","EXPLORE THE FRAGMENTS"],["home.about","首页 About 入口文字","01 — ABOUT ME"],["home.works","首页 Works 入口文字","02 — SELECTED WORKS"],["home.thoughts","首页 Thoughts 入口文字","03 — THOUGHTS"],["home.contact","首页 Connection 入口文字","04 — CONNECTION"],["home.footnote","首页底部提示","NO BUTTONS. JUST DISCOVERY."],["header.left","顶部左侧文字","PERSONAL DIGITAL SPACE"],["header.right","顶部右侧文字","EST. 2026"],["detail.archive","详情页顶部标识","PERSONAL ARCHIVE"],["detail.end","详情页章节结束提示","END OF THIS CHAPTER"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.right","网站页脚右侧文字","MADE OF MOMENTS"]];
+const COPY_FIELDS=[["home.title","首页主视觉名称","LEO"],["home.eyebrow","首页主标题上方英文","A WORLD THROUGH MY EYES"],["home.subtitle","首页姓名下方副标题","李志豪 · PERSONAL ARCHIVE"],["home.hint","首页探索提示","EXPLORE THE FRAGMENTS"],["home.about","首页 About 入口文字","01 — ABOUT ME"],["home.works","首页 Works 入口文字","02 — SELECTED WORKS"],["home.thoughts","首页 Thoughts 入口文字","03 — THOUGHTS"],["home.contact","首页 Connection 入口文字","04 — CONNECTION"],["home.footnote","首页底部提示","NO BUTTONS. JUST DISCOVERY."],["header.left","顶部左侧文字","PERSONAL DIGITAL SPACE"],["header.right","顶部右侧文字","EST. 2026"],["detail.archive","详情页顶部标识","PERSONAL ARCHIVE"],["detail.end","详情页章节结束提示","END OF THIS CHAPTER"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.left","网站页脚左侧文字","LEO · 李志豪"],["footer.right","网站页脚右侧文字","MADE OF MOMENTS"]];
 async function loadCopy(){
  const {data,error}=await client.from("site_copy").select("copy_key,copy_value");
  if(error){msg("copy-message","读取失败："+error.message);return;}
