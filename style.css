@@ -88,7 +88,7 @@ body>header,body>main,body>footer{position:relative;z-index:3}#leo-meteor-layer{
 
 .page-copy-section{margin:30px 0 0;padding-top:22px;border-top:1px solid #ffffff16}.page-copy-section h3{margin:0 0 12px;color:#ededf0;font-size:15px;font-weight:400;letter-spacing:.08em}.page-copy-section p{margin:0;color:#c5c5cb;line-height:2.05;white-space:normal}.detail-copy>.page-copy-section:first-child{margin-top:26px}
 
-/* Thoughts 想法专栏文章与作品集混合媒体详情样式 */
+/* 想法专栏文章与作品集混合媒体详情样式 */
 .thoughts-intro{display:grid;gap:10px;margin:0 0 24px;padding-bottom:18px;border-bottom:1px solid #ffffff20}
 .thoughts-intro p{margin:0;color:#aaa;font-size:13px;line-height:1.8}
 .thoughts-intro .archive-count{justify-self:end}
