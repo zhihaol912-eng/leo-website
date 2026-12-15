@@ -29,15 +29,16 @@ async function leoCompressVideo(file){
  if(file.size<=LEO_UPLOAD_LIMIT)return file;
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw new Error("当前浏览器不支持视频压缩。请使用最新版 Chrome/Edge，或先将视频压缩到 9.5 MB 以内。");
  const url=URL.createObjectURL(file),video=document.createElement("video");
- video.preload="auto";video.playsInline=true;video.muted=true;video.src=url;
+ video.preload="auto";video.playsInline=true;video.muted=false;video.src=url;
  try{
   await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error("无法读取视频文件"));});
   if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error("无法识别视频时长。");
   const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
   const canvas=document.createElement("canvas");canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
   const ctx=canvas.getContext("2d",{alpha:false}),stream=canvas.captureStream(24);
-  const capture=video.captureStream?video.captureStream():video.mozCaptureStream?video.mozCaptureStream():null;
-  if(capture)capture.getAudioTracks().forEach(track=>stream.addTrack(track));
+  let capture=null,audioContext=null;
+  try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(AudioCtx){audioContext=new AudioCtx();const source=audioContext.createMediaElementSource(video),destination=audioContext.createMediaStreamDestination();source.connect(destination);await audioContext.resume();destination.stream.getAudioTracks().forEach(track=>stream.addTrack(track));}}
+  catch(audioError){console.warn("[LEO video optimizer] Audio transcoding unavailable",audioError);capture=video.captureStream?video.captureStream():video.mozCaptureStream?video.mozCaptureStream():null;if(capture)capture.getAudioTracks().forEach(track=>stream.addTrack(track));}
   const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x));
   if(!mime)throw new Error("当前浏览器没有可用的视频编码器，请使用最新版 Chrome/Edge。");
   const target=Math.max(180000,Math.min(1500000,Math.floor((LEO_UPLOAD_LIMIT*8*.84/video.duration)-64000)));
@@ -54,7 +55,7 @@ async function leoCompressVideo(file){
   cancelAnimationFrame(raf);
   if(recorder.state!=="inactive")recorder.stop();
   await stopped;
-  stream.getTracks().forEach(t=>t.stop());if(capture)capture.getTracks().forEach(t=>t.stop());
+  stream.getTracks().forEach(t=>t.stop());if(capture)capture.getTracks().forEach(t=>t.stop());if(audioContext)await audioContext.close();
   const blob=new Blob(chunks,{type:mime});
   if(blob.size>LEO_UPLOAD_LIMIT)throw new Error("视频已自动压缩，但仍超过 9.5 MB。请缩短视频时长或降低原视频分辨率后重试。");
   const out=new File([blob],file.name.replace(/\.[^.]+$/,"")+".webm",{type:"video/webm",lastModified:Date.now()});
