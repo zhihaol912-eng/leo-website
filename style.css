@@ -83,5 +83,5 @@ footer{border-top:1px solid #ffffff12}
 @keyframes leoCopyShake{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-2px) rotate(-1deg)}75%{transform:translateX(2px) rotate(1deg)}}
 @media(prefers-reduced-motion:reduce){.copy-effect-blink,.copy-effect-pulse,.copy-effect-neon,.copy-effect-rainbow,.copy-effect-shake{animation:none!important}}
 
-/* Background snow is always behind the site content. */
-body>header,body>main,body>footer{position:relative;z-index:1}#leo-micro-snow{position:fixed;inset:0;z-index:0;pointer-events:none}.copy-symbol{display:inline-block;white-space:pre}.copy-symbol[data-copy-side=prefix]{margin-right:.42em}.copy-symbol[data-copy-side=suffix]{margin-left:.42em}.copy-text{display:inline}
+/* Meteors sit above page backgrounds but below all readable content. */
+body>header,body>main,body>footer{position:relative;z-index:3}#leo-meteor-layer{position:fixed;inset:0;z-index:2;pointer-events:none}.copy-symbol{display:inline-block;white-space:pre}.copy-symbol[data-copy-side=prefix]{margin-right:.42em}.copy-symbol[data-copy-side=suffix]{margin-left:.42em}.copy-text{display:inline}
