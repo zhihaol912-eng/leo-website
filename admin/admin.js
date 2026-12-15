@@ -108,9 +108,9 @@ $("save-copy").addEventListener("click",async()=>{
   const config={color:checked("[data-style-color-enabled")?read("[data-style-color"):"",effect:el.value,speed:read("[data-style-speed"),fontSize:n(read("[data-style-font-size")),symbolSize:n(read("[data-style-symbol-size")),textBlink:checked("[data-style-text-blink"),prefix:read("[data-style-prefix").slice(0,24),suffix:read("[data-style-suffix").slice(0,24),symbolBlink:checked("[data-style-symbol-blink")};
   rows.push({copy_key:copyStyleKey(key),copy_value:JSON.stringify(config),label:"文字效果 · "+(COPY_FIELDS.find(x=>x[0]===key)?.[1]||key),updated_at:new Date().toISOString()});
  });
- rows.push({copy_key:"style.__global",copy_value:JSON.stringify({snowEnabled:$("snow-enabled").checked,snowDensity:$("snow-density").value}),label:"全站背景效果",updated_at:new Date().toISOString()});
+ rows.push({copy_key:"style.__global",copy_value:JSON.stringify({meteorSpeed:$("meteor-speed").value}),label:"全站流星效果",updated_at:new Date().toISOString()});
  const {error}=await client.from("site_copy").upsert(rows,{onConflict:"copy_key"});
- b.disabled=false;msg("copy-message",error?"保存失败："+error.message:"文字、字号、符号与背景效果设置已保存，游客端会自动同步。");
+ b.disabled=false;msg("copy-message",error?"保存失败："+error.message:"文字、字号、符号与流星效果设置已保存，游客端会自动同步。");
 });
 
 function normalizeGallery(items){return (Array.isArray(items)?items:[]).map(item=>typeof item==="string"?{url:item,note:""}:{url:item?.url||item?.image_url||"",note:item?.note||item?.caption||""}).filter(x=>x.url);}
