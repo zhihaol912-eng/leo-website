@@ -257,7 +257,7 @@ $("save-copy").addEventListener("click",async()=>{
  b.disabled=false;msg("copy-message",error?"保存失败："+error.message:"文字、字号、符号与流星效果设置已保存，游客端会自动同步。");
 });
 
-function normalizeGallery(items){return (Array.isArray(items)?items:[]).map(item=>{const x=typeof item==="string"?{url:item,note:"",type:"image"}:{...item,url:item?.url||item?.image_url||"",note:item?.note||item?.caption||"",type:item?.type||(/\\.(mp4|webm|mov)(\\?|$)/i.test(item?.url||"")?"video":"image")};return x;}).filter(x=>x.url);}
+function normalizeGallery(items){return (Array.isArray(items)?items:[]).map(item=>{const x=typeof item==="string"?{url:item,note:"",type:"image"}:{...item,url:item?.url||item?.image_url||"",note:item?.note||item?.caption||"",type:item?.type||(/\.(mp4|webm|mov)(\?|$)/i.test(item?.url||"")?"video":"image")};return x;}).filter(x=>x.url);}
 const photoPreview=$("photo-preview-modal");
 function openPhotoPreview(src){if(!src)return;$("photo-preview-image").src=src;photoPreview.hidden=false;}
 function closePhotoPreview(){photoPreview.hidden=true;$("photo-preview-image").src="";}
