@@ -106,7 +106,8 @@ renderWorks();
   client.channel("leo-public-content-live")
    .on("postgres_changes",{event:"*",schema:"public",table:"site_works"},refreshContent)
    .on("postgres_changes",{event:"*",schema:"public",table:"site_assets"},refreshContent)
-   .on("postgres_changes",{event:"*",schema:"public",table:"site_pages"},refreshContent)\n   .on("postgres_changes",{event:"*",schema:"public",table:"site_copy"},refreshContent)
+   .on("postgres_changes",{event:"*",schema:"public",table:"site_pages"},refreshContent)
+   .on("postgres_changes",{event:"*",schema:"public",table:"site_copy"},refreshContent)
    .subscribe((status,error)=>{if(status!=="SUBSCRIBED")console.warn("LEO realtime status",status,error||"");});
   window.setInterval(refreshContent,45000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshContent();});
