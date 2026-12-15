@@ -149,7 +149,7 @@ $("thought-blocks").addEventListener("click",e=>{
  if(down!==undefined){const i=Number(down);if(i<thoughtBlocks.length-1){[thoughtBlocks[i+1],thoughtBlocks[i]]=[thoughtBlocks[i],thoughtBlocks[i+1]];renderThoughtBlocks();}}
  if(remove!==undefined){const i=Number(remove),b=thoughtBlocks[i];if(b?.previewUrl?.startsWith("blob:"))URL.revokeObjectURL(b.previewUrl);thoughtBlocks.splice(i,1);renderThoughtBlocks();}
 });
-$("thoughts-list").addEventListener("click",e=>{
+$("thoughts-list").addEventListener("click",async e=>{
  const edit=e.target.dataset.thoughtEdit,del=e.target.dataset.thoughtDelete;
  if(edit){const a=thoughtArticles.find(x=>String(x.id)===String(edit));if(!a)return;
   resetThoughtForm();$("thought-id").value=a.id;$("thought-title").value=a.title||"";$("thought-date").value=a.published_at||"";$("thought-summary").value=a.summary||"";
