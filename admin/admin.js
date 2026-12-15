@@ -84,18 +84,28 @@ $("assets-list").addEventListener("click",async e=>{
 
 
 const COPY_FIELDS=[["home.title","首页主视觉名称","LEO"],["home.eyebrow","首页主标题上方英文","A WORLD THROUGH MY EYES"],["home.subtitle","首页姓名下方副标题","李志豪 · PERSONAL ARCHIVE"],["home.hint","首页探索提示","EXPLORE THE FRAGMENTS"],["home.about","首页 About 入口文字","01 — ABOUT ME"],["home.works","首页 Works 入口文字","02 — SELECTED WORKS"],["home.thoughts","首页 Thoughts 入口文字","03 — THOUGHTS"],["home.contact","首页 Connection 入口文字","04 — CONNECTION"],["home.footnote","首页底部提示","NO BUTTONS. JUST DISCOVERY."],["header.left","顶部左侧文字","PERSONAL DIGITAL SPACE"],["header.right","顶部右侧文字","EST. 2026"],["detail.archive","详情页顶部标识","PERSONAL ARCHIVE"],["detail.end","详情页章节结束提示","END OF THIS CHAPTER"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.left","网站页脚左侧文字","LEO · 李志豪"],["footer.right","网站页脚右侧文字","MADE OF MOMENTS"]];
+function copyStyleKey(key){return "style."+key;}
+function parseCopyStyle(value){try{return JSON.parse(value||"{}")||{};}catch(e){return {};}}
 async function loadCopy(){
  const {data,error}=await client.from("site_copy").select("copy_key,copy_value");
  if(error){msg("copy-message","读取失败："+error.message);return;}
  const values=new Map((data||[]).map(x=>[x.copy_key,x.copy_value]));
- $("copy-fields").innerHTML=COPY_FIELDS.map(([key,label,def])=>'<label for="copy-'+key.replace(/[^a-z0-9]/gi,"-")+'">'+esc(label)+'</label><textarea rows="2" id="copy-'+key.replace(/[^a-z0-9]/gi,"-")+'" data-copy-key="'+key+'">'+esc(values.has(key)?values.get(key):def)+'</textarea>').join("");
- msg("copy-message","已读取 "+COPY_FIELDS.length+" 项全站文字。");
+ $("copy-fields").innerHTML=COPY_FIELDS.map(([key,label,def])=>{
+  const id=key.replace(/[^a-z0-9]/gi,"-"),style=parseCopyStyle(values.get(copyStyleKey(key)));
+  return '<article class="copy-editor-item"><label for="copy-'+id+'">'+esc(label)+'</label><textarea rows="2" id="copy-'+id+'" data-copy-key="'+key+'">'+esc(values.has(key)?values.get(key):def)+'</textarea><div class="copy-style-grid"><label>文字颜色<input type="color" value="'+(/^#[0-9a-f]{6}$/i.test(style.color||"")?style.color:"#f5f5f5")+'" data-style-color="'+key+'"></label><label>动效<select data-style-effect="'+key+'"><option value="none">关闭特效</option><option value="blink" '+(style.effect==="blink"?"selected":"")+'>闪烁</option><option value="pulse" '+(style.effect==="pulse"?"selected":"")+'>呼吸缩放</option><option value="neon" '+(style.effect==="neon"?"selected":"")+'>霓虹发光</option><option value="rainbow" '+(style.effect==="rainbow"?"selected":"")+'>彩虹渐变</option><option value="shake" '+(style.effect==="shake"?"selected":"")+'>轻微抖动</option></select></label><label>动画速度<select data-style-speed="'+key+'"><option value="slow" '+(style.speed==="slow"?"selected":"")+'>慢</option><option value="normal" '+(!style.speed||style.speed==="normal"?"selected":"")+'>中</option><option value="fast" '+(style.speed==="fast"?"selected":"")+'>快</option></select></label><label>前置符号<input maxlength="8" value="'+esc(style.prefix||"")+'" placeholder="例如 ✦ / ★ / ⚡" data-style-prefix="'+key+'"></label></div></article>';
+ }).join("");
+ msg("copy-message","已读取 "+COPY_FIELDS.length+" 项文字及独立效果设置。");
 }
 $("save-copy").addEventListener("click",async()=>{
  const b=$("save-copy");b.disabled=true;msg("copy-message","正在保存……");
  const rows=Array.from($("copy-fields").querySelectorAll("[data-copy-key]")).map(el=>({copy_key:el.dataset.copyKey,copy_value:el.value,label:COPY_FIELDS.find(x=>x[0]===el.dataset.copyKey)?.[1]||el.dataset.copyKey,updated_at:new Date().toISOString()}));
+ $("copy-fields").querySelectorAll("[data-style-effect]").forEach(el=>{
+  const key=el.dataset.styleEffect,read=selector=>$("copy-fields").querySelector(selector+'="'+key+'"]')?.value||"";
+  const config={color:read("[data-style-color"),effect:el.value,speed:read("[data-style-speed"),prefix:read("[data-style-prefix").slice(0,8)};
+  rows.push({copy_key:copyStyleKey(key),copy_value:JSON.stringify(config),label:"文字效果 · "+(COPY_FIELDS.find(x=>x[0]===key)?.[1]||key),updated_at:new Date().toISOString()});
+ });
  const {error}=await client.from("site_copy").upsert(rows,{onConflict:"copy_key"});
- b.disabled=false;msg("copy-message",error?"保存失败："+error.message:"已保存。游客端会自动同步，通常数秒内更新。");
+ b.disabled=false;msg("copy-message",error?"保存失败："+error.message:"文字与特效设置已保存，游客端会自动同步。");
 });
 
 function normalizeGallery(items){return (Array.isArray(items)?items:[]).map(item=>typeof item==="string"?{url:item,note:""}:{url:item?.url||item?.image_url||"",note:item?.note||item?.caption||""}).filter(x=>x.url);}
