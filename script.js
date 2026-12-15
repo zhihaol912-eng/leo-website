@@ -175,7 +175,7 @@ renderWorks();
  try{
   client=window.supabase.createClient(cfg.url,cfg.publishableKey);
   await refreshContent();
-  // Realtime 可近乎即时地同步更新；轮询机制则用于应对浏览器休眠或网络断开等情况。
+  // 实时订阅可近乎即时地同步更新；轮询机制则用于应对浏览器休眠或网络断开等情况。
   client.channel("leo-public-content-live")
    .on("postgres_changes",{event:"*",schema:"public",table:"site_works"},refreshContent)
    .on("postgres_changes",{event:"*",schema:"public",table:"site_assets"},refreshContent)
