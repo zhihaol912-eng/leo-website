@@ -160,7 +160,7 @@ $("thoughts-list").addEventListener("click",async e=>{
 });
 async function saveThoughtCollection(){
  const {data:page}=await client.from("site_pages").select("slug,kicker,title,content_text").eq("slug","thoughts").maybeSingle();
- const record={slug:"thoughts",kicker:page?.kicker||"03 / INNER WORLD",title:page?.title||"Thoughts",content_text:page?.content_text||"一些想法，一些问题，一些还没有答案的事情。",content_sections:thoughtArticles,updated_at:new Date().toISOString()};
+ const record={slug:"thoughts",kicker:page?.kicker||"03 / 内心世界",title:page?.title||"想法专栏",content_text:page?.content_text||"一些想法，一些问题，一些还没有答案的事情。",content_sections:thoughtArticles,updated_at:new Date().toISOString()};
  const {error}=await client.from("site_pages").upsert(record,{onConflict:"slug"});
  if(error)throw error;renderThoughtList();
 }
