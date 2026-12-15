@@ -25,7 +25,7 @@ async function leoCompressImage(file){
 
 (() => {
 const cfg=window.LEO_SUPABASE_CONFIG||{},ready=window.supabase&&cfg.url&&cfg.publishableKey,$=id=>document.getElementById(id),show=(id,yes)=>$(id).hidden=!yes,ADMIN="zhihaol912@gmail.com";
-if(!ready){show("setup-warning",true);return;}const client=window.supabase.createClient(cfg.url,cfg.publishableKey);let pages=[],works=[];const msg=(id,s)=>$(id).textContent=s,esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+if(!ready){show("setup-warning",true);return;}const client=window.supabase.createClient(cfg.url,cfg.publishableKey);let pages=[],works=[],galleryDrafts=[];const msg=(id,s)=>$(id).textContent=s,esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function showDashboard(user){if(!user||user.email?.toLowerCase()!==ADMIN||!user.email_confirmed_at){await client.auth.signOut();show("dashboard",false);show("login-panel",true);msg("login-message","此账号没有发布者权限或邮箱尚未验证。");return;}show("login-panel",false);show("dashboard",true);$("signed-in-as").textContent=user.email;await loadPages();await loadWorks();await loadAssets();}
 async function loadPages(){const {data,error}=await client.from("site_pages").select("*").order("slug");if(error){msg("page-message","读取失败："+error.message);return;}pages=data||[];selectPage($("page-select").value);}
 function selectPage(slug){const p=pages.find(x=>x.slug===slug);$("page-kicker").value=p?.kicker||"";$("page-title").value=p?.title||"";$("page-content").value=p?.content_text||"";msg("page-message","");}
@@ -82,9 +82,32 @@ $("assets-list").addEventListener("click",async e=>{
  finally{button.disabled=false;}
 });
 
-function resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;msg("work-message","");}
+function normalizeGallery(items){return (Array.isArray(items)?items:[]).map(item=>typeof item==="string"?{url:item,note:""}:{url:item?.url||item?.image_url||"",note:item?.note||item?.caption||""}).filter(x=>x.url);}
+function renderGalleryEditor(){
+ const root=$("gallery-editor");if(!root)return;
+ root.innerHTML=galleryDrafts.map((item,i)=>'<article class="gallery-edit-item"><div class="gallery-edit-preview"><img src="'+esc(item.previewUrl||item.url)+'" alt="详情图片 '+(i+1)+'"></div><div class="gallery-edit-fields"><strong>图片 '+String(i+1).padStart(2,"0")+'</strong><label>单张图片备注<textarea rows="2" data-gallery-note="'+i+'" placeholder="写下这张照片的说明、拍摄地点或创作注释……">'+esc(item.note||"")+'</textarea></label><label>替换这一张图片<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-gallery-replace="'+i+'"></label><button class="secondary" type="button" data-gallery-remove="'+i+'">移除这张图片</button></div></article>').join("")||'<p class="muted">还没有详情图片。选择上方图片即可添加。</p>';
+}
+$("work-gallery").addEventListener("change",e=>{
+ const files=Array.from(e.target.files||[]);
+ files.forEach(file=>galleryDrafts.push({url:"",note:"",file,previewUrl:URL.createObjectURL(file)}));
+ renderGalleryEditor();e.target.value="";
+});
+$("gallery-editor").addEventListener("input",e=>{
+ const i=Number(e.target.dataset.galleryNote);if(Number.isInteger(i)&&galleryDrafts[i])galleryDrafts[i].note=e.target.value;
+});
+$("gallery-editor").addEventListener("change",e=>{
+ const i=Number(e.target.dataset.galleryReplace),file=e.target.files?.[0];if(!Number.isInteger(i)||!galleryDrafts[i]||!file)return;
+ const item=galleryDrafts[i];if(item.previewUrl?.startsWith("blob:"))URL.revokeObjectURL(item.previewUrl);
+ item.file=file;item.previewUrl=URL.createObjectURL(file);renderGalleryEditor();
+});
+$("gallery-editor").addEventListener("click",e=>{
+ const i=Number(e.target.dataset.galleryRemove);if(!Number.isInteger(i)||!galleryDrafts[i])return;
+ if(galleryDrafts[i].previewUrl?.startsWith("blob:"))URL.revokeObjectURL(galleryDrafts[i].previewUrl);
+ galleryDrafts.splice(i,1);renderGalleryEditor();
+});
+function resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;galleryDrafts.forEach(x=>{if(x.previewUrl?.startsWith("blob:"))URL.revokeObjectURL(x.previewUrl);});galleryDrafts=[];renderGalleryEditor();msg("work-message","");}
 $("new-work").addEventListener("click",()=>{$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});});$("cancel-work").addEventListener("click",resetForm);
-$("works-list").addEventListener("click",async e=>{const edit=e.target.dataset.edit,del=e.target.dataset.delete;if(edit){const w=works.find(x=>String(x.id)===edit);if(!w)return;$("work-id").value=w.id;$("work-title").value=w.title||"";$("work-category").value=w.category||"PROJECT";$("work-year").value=w.year||"";$("work-role").value=w.role_text||"";$("work-description").value=w.description||"";$("work-content").value=w.content_text||"";$("work-url").value=w.project_url||"";$("work-featured").checked=!!w.featured;$("work-order").value=w.sort_order||0;$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});}if(del&&confirm("确定删除这件作品吗？")){const {error}=await client.from("site_works").delete().eq("id",del);msg("work-message",error?"删除失败："+error.message:"作品已删除。");if(!error)await loadWorks();}});
+$("works-list").addEventListener("click",async e=>{const edit=e.target.dataset.edit,del=e.target.dataset.delete;if(edit){const w=works.find(x=>String(x.id)===edit);if(!w)return;$("work-id").value=w.id;$("work-title").value=w.title||"";$("work-category").value=w.category||"PROJECT";$("work-year").value=w.year||"";$("work-role").value=w.role_text||"";$("work-description").value=w.description||"";$("work-content").value=w.content_text||"";galleryDrafts=normalizeGallery(w.gallery_urls).map(x=>({...x}));renderGalleryEditor();$("work-url").value=w.project_url||"";$("work-featured").checked=!!w.featured;$("work-order").value=w.sort_order||0;$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});}if(del&&confirm("确定删除这件作品吗？")){const {error}=await client.from("site_works").delete().eq("id",del);msg("work-message",error?"删除失败："+error.message:"作品已删除。");if(!error)await loadWorks();}});
 async function upload(originalFile,onProgress){
  if(!originalFile)return null;
  const originalSize=originalFile.size;
@@ -99,26 +122,20 @@ async function upload(originalFile,onProgress){
 $("work-form").addEventListener("submit",async e=>{
  e.preventDefault();const b=e.submitter;b.disabled=true;
  try{
-  const id=$("work-id").value,old=works.find(w=>String(w.id)===id),coverFile=$("work-cover").files[0],galleryFiles=Array.from($("work-gallery").files),galleryNew=[],failures=[];
+  const id=$("work-id").value,old=works.find(w=>String(w.id)===id),coverFile=$("work-cover").files[0];
   let cover=old?.cover_image_url||old?.image_url||"";
-  if(coverFile){
-   msg("work-message","正在处理封面图片……");
-   try{cover=await upload(coverFile,s=>msg("work-message","封面："+s));}
-   catch(err){throw new Error("封面「"+coverFile.name+"」失败："+err.message);}
+  if(coverFile){msg("work-message","正在处理封面图片……");cover=await upload(coverFile,s=>msg("work-message","封面："+s));}
+  const gallery=[];
+  for(let i=0;i<galleryDrafts.length;i++){
+   const item=galleryDrafts[i];let url=item.url;
+   if(item.file){msg("work-message","正在处理详情图片 "+(i+1)+"/"+galleryDrafts.length+"……");url=await upload(item.file,s=>msg("work-message","详情图片 "+(i+1)+"/"+galleryDrafts.length+"："+s));}
+   if(url)gallery.push({url,note:(item.note||"").trim()});
   }
-  for(let i=0;i<galleryFiles.length;i++){
-   const f=galleryFiles[i];
-   msg("work-message","正在处理第 "+(i+1)+"/"+galleryFiles.length+" 张："+f.name);
-   try{const url=await upload(f,s=>msg("work-message","第 "+(i+1)+"/"+galleryFiles.length+" 张："+s));galleryNew.push(url);}
-   catch(err){failures.push("第 "+(i+1)+" 张「"+f.name+"」："+err.message);}
-  }
-  const record={title:$("work-title").value.trim(),category:$("work-category").value,year:$("work-year").value.trim(),role_text:$("work-role").value.trim(),description:$("work-description").value.trim(),content_text:$("work-content").value.trim(),project_url:$("work-url").value.trim(),featured:$("work-featured").checked,sort_order:Number($("work-order").value)||0,cover_image_url:cover,image_url:cover,gallery_urls:[...(old?.gallery_urls||[]),...galleryNew]};
-  msg("work-message","图片已上传 "+galleryNew.length+"/"+galleryFiles.length+" 张，正在保存作品资料……");
+  const record={title:$("work-title").value.trim(),category:$("work-category").value,year:$("work-year").value.trim(),role_text:$("work-role").value.trim(),description:$("work-description").value.trim(),content_text:$("work-content").value.trim(),project_url:$("work-url").value.trim(),featured:$("work-featured").checked,sort_order:Number($("work-order").value)||0,cover_image_url:cover,image_url:cover,gallery_urls:gallery};
+  msg("work-message","正在保存作品资料……");
   const result=id?await client.from("site_works").update(record).eq("id",id):await client.from("site_works").insert(record);
   if(result.error)throw result.error;
-  resetForm();await loadWorks();
-  if(failures.length)msg("work-message","作品已保存，成功上传 "+galleryNew.length+"/"+galleryFiles.length+" 张。以下图片未上传，请重新选择后补传：\n"+failures.join("\n"));
-  else msg("work-message","作品档案已保存，"+galleryNew.length+" 张详情图片全部上传成功。");
+  resetForm();await loadWorks();msg("work-message","作品已保存，详情图片及各自备注已更新。");
  }catch(error){msg("work-message","保存失败："+error.message);}
  finally{b.disabled=false;}
 });
