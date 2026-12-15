@@ -62,9 +62,7 @@ renderWorks();
     client.from("site_assets").select("asset_key,image_url"),
     client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false})
    ]);
-   if(pageRes.error)console.warn("LEO pages refresh failed",pageRes.error);
-   if(assetRes.error)console.warn("LEO assets refresh failed",assetRes.error);
-   if(workRes.error)console.warn("LEO works refresh failed",workRes.error);
+   if(pageRes.error||assetRes.error||workRes.error){console.warn("LEO content refresh incomplete",pageRes.error||assetRes.error||workRes.error);return;}
    const nextPages=pageRes.data||[],nextAssets=assetRes.data||[],nextWorks=workRes.data||[];
    const snapshot=JSON.stringify({pages:nextPages,assets:nextAssets,works:nextWorks});
    if(snapshot===lastSnapshot)return;
