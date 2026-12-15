@@ -179,7 +179,7 @@ $("thought-form").addEventListener("submit",async e=>{
 });
 
 const ASSET_SLOTS=[
-["hero","主页主视觉","首页顶部大幅主图"],
+["hero","主页主视觉","首页顶部主视觉图片"],
 ["about-card","关于我入口图","首页关于我入口卡片"],
 ["works-card","作品集入口图","首页作品集入口卡片"],
 ["thoughts-card","想法专栏入口图","首页想法专栏入口卡片"],
