@@ -109,3 +109,26 @@ drop policy if exists "Admin can manage site assets" on public.site_assets;
 create policy "Admin can manage site assets" on public.site_assets for all to authenticated using ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com') with check ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com');
 grant select on public.site_assets to anon, authenticated;
 grant insert, update, delete on public.site_assets to authenticated;
+
+
+-- Image history: stores previous and current public image URLs for safe restoration.
+create table if not exists public.site_image_versions (
+  id uuid primary key default gen_random_uuid(),
+  scope text not null,
+  reference_id text not null,
+  image_url text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.site_image_versions enable row level security;
+drop policy if exists "Public can view LEO image versions" on public.site_image_versions;
+create policy "Public can view LEO image versions" on public.site_image_versions
+  for select to anon, authenticated using (true);
+drop policy if exists "Admin can manage LEO image versions" on public.site_image_versions;
+create policy "Admin can manage LEO image versions" on public.site_image_versions
+  for all to authenticated
+  using ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com')
+  with check ((auth.jwt() ->> 'email') = 'zhihaol912@gmail.com');
+grant select on public.site_image_versions to anon, authenticated;
+grant insert, update, delete on public.site_image_versions to authenticated;
+create index if not exists site_image_versions_lookup_idx
+  on public.site_image_versions (scope, reference_id, created_at desc);
