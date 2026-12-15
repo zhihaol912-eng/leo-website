@@ -93,7 +93,7 @@ renderWorks();
    el.replaceChildren(...[symbol(cfg.prefix,"prefix"),t,symbol(cfg.suffix,"suffix")].filter(Boolean));
   });
   let globalCfg={};try{globalCfg=JSON.parse(portfolioCopy["style.__global"]||"{}")||{};}catch(e){}
-  if(window.LEO_METEOR_RENDERER)window.LEO_SNOW_RENDERER.configure(globalCfg);
+  if(window.LEO_METEOR_RENDERER)window.LEO_METEOR_RENDERER.configure(globalCfg);
  };
 
  const applyAssets=assets=>{
