@@ -83,9 +83,15 @@ $("assets-list").addEventListener("click",async e=>{
 });
 
 function normalizeGallery(items){return (Array.isArray(items)?items:[]).map(item=>typeof item==="string"?{url:item,note:""}:{url:item?.url||item?.image_url||"",note:item?.note||item?.caption||""}).filter(x=>x.url);}
+const photoPreview=$("photo-preview-modal");
+function openPhotoPreview(src){if(!src)return;$("photo-preview-image").src=src;photoPreview.hidden=false;}
+function closePhotoPreview(){photoPreview.hidden=true;$("photo-preview-image").src="";}
+$("photo-preview-close").addEventListener("click",closePhotoPreview);
+photoPreview.addEventListener("click",e=>{if(e.target===photoPreview)closePhotoPreview();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!photoPreview.hidden)closePhotoPreview();});
 function renderGalleryEditor(){
  const root=$("gallery-editor");if(!root)return;
- root.innerHTML=galleryDrafts.map((item,i)=>'<article class="gallery-edit-item"><div class="gallery-edit-preview"><img src="'+esc(item.previewUrl||item.url)+'" alt="详情图片 '+(i+1)+'"></div><div class="gallery-edit-fields"><strong>图片 '+String(i+1).padStart(2,"0")+'</strong><label>单张图片备注<textarea rows="2" data-gallery-note="'+i+'" placeholder="写下这张照片的说明、拍摄地点或创作注释……">'+esc(item.note||"")+'</textarea></label><label>替换这一张图片<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-gallery-replace="'+i+'"></label><button class="secondary" type="button" data-gallery-remove="'+i+'">移除这张图片</button></div></article>').join("")||'<p class="muted">还没有详情图片。选择上方图片即可添加。</p>';
+ root.innerHTML=galleryDrafts.map((item,i)=>'<article class="gallery-edit-item"><div class="gallery-edit-preview"><img src="'+esc(item.previewUrl||item.url)+'" data-gallery-preview="'+i+'" alt="详情图片 '+(i+1)+'"></div><div class="gallery-edit-fields"><strong>图片 '+String(i+1).padStart(2,"0")+'</strong><label>单张图片备注<textarea rows="2" data-gallery-note="'+i+'" placeholder="写下这张照片的说明、拍摄地点或创作注释……">'+esc(item.note||"")+'</textarea></label><label>替换这一张图片<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-gallery-replace="'+i+'"></label><button class="secondary" type="button" data-gallery-remove="'+i+'">移除这张图片</button></div></article>').join("")||'<p class="muted">还没有详情图片。选择上方图片即可添加。</p>';
 }
 $("work-gallery").addEventListener("change",e=>{
  const files=Array.from(e.target.files||[]);
@@ -101,6 +107,7 @@ $("gallery-editor").addEventListener("change",e=>{
  item.file=file;item.previewUrl=URL.createObjectURL(file);renderGalleryEditor();
 });
 $("gallery-editor").addEventListener("click",e=>{
+ const preview=e.target.closest("[data-gallery-preview]");if(preview){const item=galleryDrafts[Number(preview.dataset.galleryPreview)];openPhotoPreview(item?.previewUrl||item?.url);return;}
  const i=Number(e.target.dataset.galleryRemove);if(!Number.isInteger(i)||!galleryDrafts[i])return;
  if(galleryDrafts[i].previewUrl?.startsWith("blob:"))URL.revokeObjectURL(galleryDrafts[i].previewUrl);
  galleryDrafts.splice(i,1);renderGalleryEditor();
