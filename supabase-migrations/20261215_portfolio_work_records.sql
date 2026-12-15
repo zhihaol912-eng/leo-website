@@ -1,5 +1,5 @@
--- LEO portfolio module upgrade
--- Adds editorial metadata and gallery support without removing existing work records.
+-- LEO 作品集模块升级
+-- 在保留现有作品记录的同时，增加编辑信息和作品图集支持。
 alter table public.site_works
   add column if not exists category text not null default 'PROJECT',
   add column if not exists cover_image_url text not null default '',
