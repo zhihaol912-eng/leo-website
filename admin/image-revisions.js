@@ -1,4 +1,4 @@
-/* LEO image history — supports legacy string URLs and annotated gallery objects. */
+/* LEO 图片历史记录——兼容旧版字符串网址和带说明信息的作品集对象。 */
 (()=>{
  const cfg=window.LEO_SUPABASE_CONFIG||{};
  if(!window.supabase||!cfg.url||!cfg.publishableKey)return;
@@ -81,8 +81,8 @@
    alert("已恢复该版本，照片备注会保留。");location.reload();
   }catch(err){alert("恢复失败："+err.message);}
  });
- // Record before/after image URLs after a successful work save. This detects per-photo
- // replacements even though the individual file inputs are cleared after selection.
+ // 作品保存成功后，记录修改前后的图片网址。这样即使每张图片的文件选择框
+ // 在选择后被清空，也能识别每张图片是否发生了替换。
  document.addEventListener("submit",e=>{
   if(e.target.id!=="work-form"||busy)return;
   busy=true;
@@ -116,7 +116,7 @@
    setTimeout(finish,700);
   })().catch(err=>{console.warn("LEO image history setup failed",err);busy=false;});
  },true);
- // Keep a history trail for visual asset changes.
+ // 为视觉素材的变更保留历史记录。
  document.addEventListener("click",e=>{
   const btn=e.target.closest("[data-asset-save]");if(!btn)return;
   const card=btn.closest(".asset-item"),key=btn.dataset.assetSave,old=card?.querySelector("img.asset-preview")?.src||"";
