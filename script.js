@@ -49,7 +49,8 @@ renderWorks();
    if(el&&typeof value==="string"&&value.length)el.textContent=value;
   });
  };
-\n const applyAssets=assets=>{
+
+ const applyAssets=assets=>{
   portfolioAssets={};
   (assets||[]).forEach(a=>{if(a.image_url)portfolioAssets[a.asset_key]=a.image_url;});
   const hero=document.querySelector(".hero-photo");
