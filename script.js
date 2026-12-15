@@ -69,13 +69,15 @@ renderWorks();
    const [pageRes,assetRes,workRes,copyRes]=await Promise.all([
     client.from("site_pages").select("slug,kicker,title,content_text"),
     client.from("site_assets").select("asset_key,image_url"),
-    client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false}),\n    client.from("site_copy").select("copy_key,copy_value")
+    client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false}),
+    client.from("site_copy").select("copy_key,copy_value")
    ]);
    if(pageRes.error||assetRes.error||workRes.error||copyRes.error){console.warn("LEO content refresh incomplete",pageRes.error||assetRes.error||workRes.error||copyRes.error);return;}
    const nextPages=pageRes.data||[],nextAssets=assetRes.data||[],nextWorks=workRes.data||[],nextCopy=Object.fromEntries((copyRes.data||[]).map(x=>[x.copy_key,x.copy_value]));
    const snapshot=JSON.stringify({pages:nextPages,assets:nextAssets,works:nextWorks,copy:nextCopy});
    if(snapshot===lastSnapshot)return;
    lastSnapshot=snapshot;
+   applyCopy(nextCopy);
    nextPages.forEach(r=>{
     if(!pages[r.slug])return;
     pages[r.slug].kicker=r.kicker||pages[r.slug].kicker;
