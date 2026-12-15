@@ -86,7 +86,7 @@ async function loadPages(){const {data,error}=await client.from("site_pages").se
 let pageExtraDrafts=[];
 function renderPageExtraEditors(){
  const root=$("page-extra-sections");if(!root)return;
- root.innerHTML=pageExtraDrafts.map((item,i)=>'<article class="page-extra-editor"><div class="page-extra-head"><strong>附加正文 '+String(i+1).padStart(2,"0")+'</strong><button type="button" class="danger" data-page-section-remove="'+i+'">删除此段</button></div><label>段落小标题（可留空）<input type="text" maxlength="120" data-page-section-heading="'+i+'" value="'+esc(item.heading||"")+'" placeholder="例如：What I Believe"></label><label>正文内容<textarea rows="5" data-page-section-text="'+i+'" placeholder="输入这一段页面正文……">'+esc(item.text||"")+'</textarea></label></article>').join("");
+ root.innerHTML=pageExtraDrafts.map((item,i)=>'<article class="page-extra-editor"><div class="page-extra-head"><strong>附加正文 '+String(i+1).padStart(2,"0")+'</strong><button type="button" class="danger" data-page-section-remove="'+i+'">删除此段</button></div><label>段落小标题（可留空）<input type="text" maxlength="120" data-page-section-heading="'+i+'" value="'+esc(item.heading||"")+'" placeholder="例如：我所相信的事"></label><label>正文内容<textarea rows="5" data-page-section-text="'+i+'" placeholder="输入这一段页面正文……">'+esc(item.text||"")+'</textarea></label></article>').join("");
 }
 function selectPage(slug){
  const p=pages.find(x=>x.slug===slug);
@@ -107,7 +107,7 @@ $("page-extra-sections").addEventListener("click",e=>{
 });
 $("page-select").addEventListener("change",e=>selectPage(e.target.value));
 $("save-page").addEventListener("click",async()=>{const b=$("save-page");b.disabled=true;const slug=$("page-select").value;const {error}=await client.from("site_pages").upsert({slug,kicker:$("page-kicker").value.trim(),title:$("page-title").value.trim(),content_text:$("page-content").value,content_sections:pageExtraDrafts.map(x=>({heading:(x.heading||"").trim(),text:x.text||""})).filter(x=>x.heading||x.text.trim()),updated_at:new Date().toISOString()},{onConflict:"slug"});b.disabled=false;msg("page-message",error?"保存失败："+error.message:"保存成功。");if(!error)await loadPages();});
-async function loadWorks(){const {data,error}=await client.from("site_works").select("*").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false});if(error){msg("work-message","读取失败："+error.message);return;}works=data||[];$("works-list").innerHTML=works.map(w=>'<article class="work-item">'+((w.cover_image_url||w.image_url)?'<img src="'+esc(w.cover_image_url||w.image_url)+'" alt="">':'<div class="placeholder"></div>')+'<div class="meta"><strong>'+esc(w.title)+'</strong><p>'+esc(w.category)+' · '+esc(w.year)+(w.featured?' · FEATURED':'')+'</p></div><button type="button" class="secondary" data-edit="'+w.id+'">编辑</button><button type="button" class="danger" data-delete="'+w.id+'">删除</button></article>').join("")||'<p class="muted">还没有作品档案，创建第一件作品吧。</p>';}
+async function loadWorks(){const {data,error}=await client.from("site_works").select("*").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false});if(error){msg("work-message","读取失败："+error.message);return;}works=data||[];$("works-list").innerHTML=works.map(w=>'<article class="work-item">'+((w.cover_image_url||w.image_url)?'<img src="'+esc(w.cover_image_url||w.image_url)+'" alt="">':'<div class="placeholder"></div>')+'<div class="meta"><strong>'+esc(w.title)+'</strong><p>'+esc(w.category)+' · '+esc(w.year)+(w.featured?' · 精选':'')+'</p></div><button type="button" class="secondary" data-edit="'+w.id+'">编辑</button><button type="button" class="danger" data-delete="'+w.id+'">删除</button></article>').join("")||'<p class="muted">还没有作品档案，创建第一件作品吧。</p>';}
 
 
 let thoughtArticles=[],thoughtBlocks=[],thoughtCoverFile=null,thoughtCoverPreview="";
@@ -122,7 +122,7 @@ async function loadThoughts(){
  renderThoughtList();
 }
 function renderThoughtList(){
- $("thoughts-list").innerHTML=thoughtArticles.slice().sort((a,b)=>String(b.published_at||"").localeCompare(String(a.published_at||""))).map(a=>'<article class="work-item">'+(a.cover_url?'<img src="'+esc(a.cover_url)+'" alt="">':'<div class="placeholder"></div>')+'<div class="meta"><strong>'+esc(a.title)+'</strong><p>'+esc(a.published_at||"未设置日期")+' · '+(a.blocks||[]).length+' 个正文块</p></div><button type="button" class="secondary" data-thought-edit="'+esc(a.id)+'">编辑</button><button type="button" class="danger" data-thought-delete="'+esc(a.id)+'">删除</button></article>').join("")||'<p class="muted">专栏还没有文章，写下第一篇吧。</p>';
+ $("thoughts-list").innerHTML=thoughtArticles.slice().sort((a,b)=>String(b.published_at||"").localeCompare(String(a.published_at||""))).map(a=>'<article class="work-item">'+(a.cover_url?'<img src="'+esc(a.cover_url)+'" alt="">':'<div class="placeholder"></div>')+'<div class="meta"><strong>'+esc(a.title)+'</strong><p>'+esc(a.published_at||"尚未设置日期")+' · '+(a.blocks||[]).length+' 个正文块</p></div><button type="button" class="secondary" data-thought-edit="'+esc(a.id)+'">编辑</button><button type="button" class="danger" data-thought-delete="'+esc(a.id)+'">删除</button></article>').join("")||'<p class="muted">专栏还没有文章，写下第一篇吧。</p>';
 }
 function resetThoughtForm(){
  $("thought-form").reset();$("thought-id").value="";$("thought-form").hidden=true;
@@ -228,7 +228,7 @@ $("assets-list").addEventListener("click",async e=>{
 });
 
 
-const COPY_FIELDS=[["home.title","首页主视觉名称","LEO"],["home.eyebrow","首页主标题上方英文","A WORLD THROUGH MY EYES"],["home.subtitle","首页姓名下方副标题","李志豪 · PERSONAL ARCHIVE"],["home.hint","首页探索提示","EXPLORE THE FRAGMENTS"],["home.about","首页 About 入口文字","01 — ABOUT ME"],["home.works","首页 Works 入口文字","02 — SELECTED WORKS"],["home.thoughts","首页 Thoughts 入口文字","03 — THOUGHTS"],["home.contact","首页 Connection 入口文字","04 — CONNECTION"],["home.footnote","首页底部提示","NO BUTTONS. JUST DISCOVERY."],["header.left","顶部左侧文字","PERSONAL DIGITAL SPACE"],["header.right","顶部右侧文字","EST. 2026"],["detail.archive","详情页顶部标识","PERSONAL ARCHIVE"],["detail.end","详情页章节结束提示","END OF THIS CHAPTER"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.left","网站页脚左侧文字","LEO · 李志豪"],["footer.right","网站页脚右侧文字","MADE OF MOMENTS"]];
+const COPY_FIELDS=[["home.title","首页主视觉名称","LEO"],["home.eyebrow","首页主标题上方英文","以我的视角，看见世界"],["home.subtitle","首页姓名下方副标题","李志豪 · 个人档案"],["home.hint","首页探索提示","探索生活的片段"],["home.about","首页 About 入口文字","01 — 关于我"],["home.works","首页 Works 入口文字","02 — 作品集"],["home.thoughts","首页 Thoughts 入口文字","03 — 想法专栏"],["home.contact","首页 Connection 入口文字","04 — 联系"],["home.footnote","首页底部提示","无需按钮，尽在探索。"],["header.left","顶部左侧文字","个人数字空间"],["header.right","顶部右侧文字","始于 2026"],["detail.archive","详情页顶部标识","个人档案"],["detail.end","详情页章节结束提示","本篇结束"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.left","网站页脚左侧文字","LEO · 李志豪"],["footer.right","网站页脚右侧文字","由每个瞬间组成"]];
 function copyStyleKey(key){return "style."+key;}
 function parseCopyStyle(value){try{return JSON.parse(value||"{}")||{};}catch(e){return {};}}
 async function loadCopy(){
