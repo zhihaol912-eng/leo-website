@@ -31,13 +31,15 @@
   });
  }
  const observer=new MutationObserver(addControls);observer.observe(document.body,{childList:true,subtree:true});addControls();
- function historyBox(){
+ function historyBox(scope){
   let el=$("image-history-list");
-  if(!el){el=document.createElement("div");el.id="image-history-list";el.className="image-history-list";$("assets-panel")?.appendChild(el);}
+  if(!el){el=document.createElement("div");el.id="image-history-list";el.className="image-history-list";}
+  const parent=scope==="asset"?$("assets-panel"):$("works-panel");
+  if(parent&&el.parentElement!==parent)parent.appendChild(el);
   return el;
  }
  async function openHistory(scope,ref){
-  const box=historyBox();if(!box)return;
+  const box=historyBox(scope);if(!box)return;
   box.innerHTML="<p>正在读取历史版本……</p>";
   const {data,error}=await db.from("site_image_versions").select("*").eq("scope",scope).eq("reference_id",String(ref)).order("created_at",{ascending:false});
   if(error){box.textContent="读取失败："+error.message;return;}
