@@ -113,7 +113,11 @@ $("gallery-editor").addEventListener("click",e=>{
  galleryDrafts.splice(i,1);renderGalleryEditor();
 });
 function resetForm(){$("work-form").reset();$("work-id").value="";$("work-form").hidden=true;galleryDrafts.forEach(x=>{if(x.previewUrl?.startsWith("blob:"))URL.revokeObjectURL(x.previewUrl);});galleryDrafts=[];renderGalleryEditor();msg("work-message","");}
-$("new-work").addEventListener("click",()=>{$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});});$("cancel-work").addEventListener("click",resetForm);
+$("new-work").addEventListener("click",()=>{
+ const dirty=$("work-id").value||$("work-title").value.trim()||$("work-description").value.trim()||$("work-content").value.trim()||$("work-cover").files.length||galleryDrafts.length;
+ if(!$("work-form").hidden&&dirty&&!confirm("当前作品尚未保存。放弃当前编辑并新建作品吗？"))return;
+ resetForm();$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});
+});$("cancel-work").addEventListener("click",resetForm);
 $("works-list").addEventListener("click",async e=>{const edit=e.target.dataset.edit,del=e.target.dataset.delete;if(edit){const w=works.find(x=>String(x.id)===edit);if(!w)return;$("work-id").value=w.id;$("work-title").value=w.title||"";$("work-category").value=w.category||"PROJECT";$("work-year").value=w.year||"";$("work-role").value=w.role_text||"";$("work-description").value=w.description||"";$("work-content").value=w.content_text||"";galleryDrafts=normalizeGallery(w.gallery_urls).map(x=>({...x}));renderGalleryEditor();$("work-url").value=w.project_url||"";$("work-featured").checked=!!w.featured;$("work-order").value=w.sort_order||0;$("work-form").hidden=false;$("work-form").scrollIntoView({behavior:"smooth",block:"start"});}if(del&&confirm("确定删除这件作品吗？")){const {error}=await client.from("site_works").delete().eq("id",del);msg("work-message",error?"删除失败："+error.message:"作品已删除。");if(!error)await loadWorks();}});
 async function upload(originalFile,onProgress){
  if(!originalFile)return null;
@@ -127,7 +131,7 @@ async function upload(originalFile,onProgress){
  return client.storage.from("leo-media").getPublicUrl(path).data.publicUrl;
 }
 $("work-form").addEventListener("submit",async e=>{
- e.preventDefault();const b=e.submitter;b.disabled=true;
+ e.preventDefault();const b=e.submitter||$("work-form").querySelector('[type="submit"]');if(b)b.disabled=true;
  try{
   const id=$("work-id").value,old=works.find(w=>String(w.id)===id),coverFile=$("work-cover").files[0];
   let cover=old?.cover_image_url||old?.image_url||"";
@@ -144,7 +148,7 @@ $("work-form").addEventListener("submit",async e=>{
   if(result.error)throw result.error;
   resetForm();await loadWorks();msg("work-message","作品已保存，详情图片及各自备注已更新。");
  }catch(error){msg("work-message","保存失败："+error.message);}
- finally{b.disabled=false;}
+ finally{if(b)b.disabled=false;}
 });
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));show("pages-panel",t.dataset.tab==="pages");show("works-panel",t.dataset.tab==="works");show("assets-panel",t.dataset.tab==="assets");if(t.dataset.tab==="assets")loadAssets();}));
 $("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(email.toLowerCase()!==ADMIN){msg("login-message","请输入管理员邮箱后再申请重置。");return;}msg("login-message","正在发送密码重置邮件……");const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});msg("login-message",error?"发送失败："+error.message:"如果该邮箱已注册，请检查收件箱和垃圾邮件文件夹。");});
