@@ -36,8 +36,71 @@ const brand=document.querySelector("#brand-back");brand.addEventListener("click"
 function nextPage(){const ids=Object.keys(pages),i=ids.indexOf(detail.dataset.current);showPage(ids[(i+1)%ids.length]);}
 const next=document.querySelector("#next-page");next.addEventListener("click",nextPage);next.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();nextPage();}});
 renderWorks();
-(async function syncLeoContent(){const cfg=window.LEO_SUPABASE_CONFIG||{};if(!window.supabase||!cfg.url||!cfg.publishableKey)return;try{const client=window.supabase.createClient(cfg.url,cfg.publishableKey);
-const {data:remotePages,error:pageError}=await client.from("site_pages").select("slug,kicker,title,content_text");if(!pageError&&remotePages)remotePages.forEach(r=>{if(!pages[r.slug])return;pages[r.slug].kicker=r.kicker||pages[r.slug].kicker;pages[r.slug].title=r.title||pages[r.slug].title;if(r.slug!=="works")pages[r.slug].copy=esc(r.content_text||"").replace(/\n/g,"<br>");});
-const {data:assets}=await client.from("site_assets").select("asset_key,image_url");if(assets){portfolioAssets={};assets.forEach(a=>{if(a.image_url)portfolioAssets[a.asset_key]=a.image_url;});const hero=document.querySelector(".hero-photo");if(hero&&portfolioAssets.hero)hero.style.backgroundImage=`url("${portfolioAssets.hero}")`;const tileMap={"about-card":".art-about","works-card":".art-works","thoughts-card":".art-thoughts","contact-card":".art-contact"};Object.entries(tileMap).forEach(([key,selector])=>{const el=document.querySelector(selector);if(el&&portfolioAssets[key])el.style.backgroundImage=`url("${portfolioAssets[key]}")`;});}
-const {data:works,error}=await client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false});if(!error&&works)portfolioWorks=works;renderWorks();
-}catch(e){console.warn("LEO cloud content unavailable",e);renderWorks();}})();
+(async function syncLeoContent(){
+ const cfg=window.LEO_SUPABASE_CONFIG||{};
+ if(!window.supabase||!cfg.url||!cfg.publishableKey)return;
+ let client,refreshing=false,lastSnapshot="";
+ const applyAssets=assets=>{
+  portfolioAssets={};
+  (assets||[]).forEach(a=>{if(a.image_url)portfolioAssets[a.asset_key]=a.image_url;});
+  const hero=document.querySelector(".hero-photo");
+  if(hero&&portfolioAssets.hero)hero.style.backgroundImage=`url("${portfolioAssets.hero}")`;
+  const tileMap={"about-card":".art-about","works-card":".art-works","thoughts-card":".art-thoughts","contact-card":".art-contact"};
+  Object.entries(tileMap).forEach(([key,selector])=>{const el=document.querySelector(selector);if(el&&portfolioAssets[key])el.style.backgroundImage=`url("${portfolioAssets[key]}")`;});
+  const current=detail.dataset.current;
+  if(current&&current!=="work"){
+   const art=document.querySelector("#detail-art"),url=portfolioAssets[current+"-detail"];
+   if(art)art.style.backgroundImage=url?`url("${url}")`:"";
+  }
+ };
+ const refreshContent=async()=>{
+  if(refreshing||document.visibilityState==="hidden")return;
+  refreshing=true;
+  try{
+   const [pageRes,assetRes,workRes]=await Promise.all([
+    client.from("site_pages").select("slug,kicker,title,content_text"),
+    client.from("site_assets").select("asset_key,image_url"),
+    client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false})
+   ]);
+   if(pageRes.error)console.warn("LEO pages refresh failed",pageRes.error);
+   if(assetRes.error)console.warn("LEO assets refresh failed",assetRes.error);
+   if(workRes.error)console.warn("LEO works refresh failed",workRes.error);
+   const nextPages=pageRes.data||[],nextAssets=assetRes.data||[],nextWorks=workRes.data||[];
+   const snapshot=JSON.stringify({pages:nextPages,assets:nextAssets,works:nextWorks});
+   if(snapshot===lastSnapshot)return;
+   lastSnapshot=snapshot;
+   nextPages.forEach(r=>{
+    if(!pages[r.slug])return;
+    pages[r.slug].kicker=r.kicker||pages[r.slug].kicker;
+    pages[r.slug].title=r.title||pages[r.slug].title;
+    if(r.slug!=="works")pages[r.slug].copy=esc(r.content_text||"").replace(/\n/g,"<br>");
+   });
+   applyAssets(nextAssets);
+   portfolioWorks=nextWorks;
+   renderWorks();
+   const current=detail.dataset.current;
+   if(current==="work"){
+    const currentWork=portfolioWorks.find(w=>String(w.id)===detail.dataset.workId);
+    if(currentWork)openWork(currentWork.id);else goHome();
+   }else if(current&&pages[current]){
+    document.querySelector("#detail-kicker").textContent=pages[current].kicker;
+    document.querySelector("#detail-title").textContent=pages[current].title;
+    document.querySelector("#detail-copy").innerHTML=pages[current].copy;
+   }
+  }catch(e){console.warn("LEO cloud content unavailable",e);}
+  finally{refreshing=false;}
+ };
+ try{
+  client=window.supabase.createClient(cfg.url,cfg.publishableKey);
+  await refreshContent();
+  // Realtime gives near-instant updates; polling is the safety net for sleeping or disconnected browsers.
+  client.channel("leo-public-content-live")
+   .on("postgres_changes",{event:"*",schema:"public",table:"site_works"},refreshContent)
+   .on("postgres_changes",{event:"*",schema:"public",table:"site_assets"},refreshContent)
+   .on("postgres_changes",{event:"*",schema:"public",table:"site_pages"},refreshContent)
+   .subscribe((status,error)=>{if(status!=="SUBSCRIBED")console.warn("LEO realtime status",status,error||"");});
+  window.setInterval(refreshContent,45000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshContent();});
+  window.addEventListener("focus",refreshContent);
+ }catch(e){console.warn("LEO cloud content unavailable",e);renderWorks();}
+})();
