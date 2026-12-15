@@ -28,9 +28,30 @@ const cfg=window.LEO_SUPABASE_CONFIG||{},ready=window.supabase&&cfg.url&&cfg.pub
 if(!ready){show("setup-warning",true);return;}const client=window.supabase.createClient(cfg.url,cfg.publishableKey);let pages=[],works=[],galleryDrafts=[];const msg=(id,s)=>$(id).textContent=s,esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function showDashboard(user){if(!user||user.email?.toLowerCase()!==ADMIN||!user.email_confirmed_at){await client.auth.signOut();show("dashboard",false);show("login-panel",true);msg("login-message","此账号没有发布者权限或邮箱尚未验证。");return;}show("login-panel",false);show("dashboard",true);$("signed-in-as").textContent=user.email;await loadPages();await loadCopy();await loadWorks();await loadAssets();}
 async function loadPages(){const {data,error}=await client.from("site_pages").select("*").order("slug");if(error){msg("page-message","读取失败："+error.message);return;}pages=data||[];selectPage($("page-select").value);}
-function selectPage(slug){const p=pages.find(x=>x.slug===slug);$("page-kicker").value=p?.kicker||"";$("page-title").value=p?.title||"";$("page-content").value=p?.content_text||"";msg("page-message","");}
+let pageExtraDrafts=[];
+function renderPageExtraEditors(){
+ const root=$("page-extra-sections");if(!root)return;
+ root.innerHTML=pageExtraDrafts.map((item,i)=>'<article class="page-extra-editor"><div class="page-extra-head"><strong>附加正文 '+String(i+1).padStart(2,"0")+'</strong><button type="button" class="danger" data-page-section-remove="'+i+'">删除此段</button></div><label>段落小标题（可留空）<input type="text" maxlength="120" data-page-section-heading="'+i+'" value="'+esc(item.heading||"")+'" placeholder="例如：What I Believe"></label><label>正文内容<textarea rows="5" data-page-section-text="'+i+'" placeholder="输入这一段页面正文……">'+esc(item.text||"")+'</textarea></label></article>').join("");
+}
+function selectPage(slug){
+ const p=pages.find(x=>x.slug===slug);
+ $("page-kicker").value=p?.kicker||"";$("page-title").value=p?.title||"";$("page-content").value=p?.content_text||"";
+ pageExtraDrafts=Array.isArray(p?.content_sections)?p.content_sections.map(x=>({heading:x?.heading||"",text:x?.text||""})):[];
+ renderPageExtraEditors();msg("page-message","");
+}
+$("add-page-section").addEventListener("click",()=>{pageExtraDrafts.push({heading:"",text:""});renderPageExtraEditors();$("page-extra-sections").lastElementChild?.scrollIntoView({behavior:"smooth",block:"nearest"});});
+$("page-extra-sections").addEventListener("input",e=>{
+ const i=Number(e.target.dataset.pageSectionHeading??e.target.dataset.pageSectionText);
+ if(!Number.isInteger(i)||!pageExtraDrafts[i])return;
+ if(e.target.hasAttribute("data-page-section-heading"))pageExtraDrafts[i].heading=e.target.value;
+ if(e.target.hasAttribute("data-page-section-text"))pageExtraDrafts[i].text=e.target.value;
+});
+$("page-extra-sections").addEventListener("click",e=>{
+ const i=Number(e.target.dataset.pageSectionRemove);if(!Number.isInteger(i)||!pageExtraDrafts[i])return;
+ pageExtraDrafts.splice(i,1);renderPageExtraEditors();
+});
 $("page-select").addEventListener("change",e=>selectPage(e.target.value));
-$("save-page").addEventListener("click",async()=>{const b=$("save-page");b.disabled=true;const slug=$("page-select").value;const {error}=await client.from("site_pages").upsert({slug,kicker:$("page-kicker").value.trim(),title:$("page-title").value.trim(),content_text:$("page-content").value,updated_at:new Date().toISOString()},{onConflict:"slug"});b.disabled=false;msg("page-message",error?"保存失败："+error.message:"保存成功。");if(!error)await loadPages();});
+$("save-page").addEventListener("click",async()=>{const b=$("save-page");b.disabled=true;const slug=$("page-select").value;const {error}=await client.from("site_pages").upsert({slug,kicker:$("page-kicker").value.trim(),title:$("page-title").value.trim(),content_text:$("page-content").value,content_sections:pageExtraDrafts.map(x=>({heading:(x.heading||"").trim(),text:x.text||""})).filter(x=>x.heading||x.text.trim()),updated_at:new Date().toISOString()},{onConflict:"slug"});b.disabled=false;msg("page-message",error?"保存失败："+error.message:"保存成功。");if(!error)await loadPages();});
 async function loadWorks(){const {data,error}=await client.from("site_works").select("*").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false});if(error){msg("work-message","读取失败："+error.message);return;}works=data||[];$("works-list").innerHTML=works.map(w=>'<article class="work-item">'+((w.cover_image_url||w.image_url)?'<img src="'+esc(w.cover_image_url||w.image_url)+'" alt="">':'<div class="placeholder"></div>')+'<div class="meta"><strong>'+esc(w.title)+'</strong><p>'+esc(w.category)+' · '+esc(w.year)+(w.featured?' · FEATURED':'')+'</p></div><button type="button" class="secondary" data-edit="'+w.id+'">编辑</button><button type="button" class="danger" data-delete="'+w.id+'">删除</button></article>').join("")||'<p class="muted">还没有作品档案，创建第一件作品吧。</p>';}
 
 const ASSET_SLOTS=[
