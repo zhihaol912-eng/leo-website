@@ -61,7 +61,7 @@ function nextPage(){const ids=Object.keys(pages),i=ids.indexOf(detail.dataset.cu
 const next=document.querySelector("#next-page");next.addEventListener("click",nextPage);next.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();nextPage();}});
 renderWorks();
 
-// Subtle meteor trails: visible over the page background, always behind readable content.
+// 细微的流星轨迹：显示在页面背景上方，并始终位于可阅读内容后方。
 (function(){
  if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
  const canvas=document.createElement("canvas");canvas.id="leo-meteor-layer";canvas.setAttribute("aria-hidden","true");
@@ -175,7 +175,7 @@ renderWorks();
  try{
   client=window.supabase.createClient(cfg.url,cfg.publishableKey);
   await refreshContent();
-  // Realtime gives near-instant updates; polling is the safety net for sleeping or disconnected browsers.
+  // Realtime 可近乎即时地同步更新；轮询机制则用于应对浏览器休眠或网络断开等情况。
   client.channel("leo-public-content-live")
    .on("postgres_changes",{event:"*",schema:"public",table:"site_works"},refreshContent)
    .on("postgres_changes",{event:"*",schema:"public",table:"site_assets"},refreshContent)
