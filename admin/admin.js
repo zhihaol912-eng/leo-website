@@ -1,4 +1,4 @@
-/* Client-side image optimizer: runs before Supabase Storage upload. */
+/* 客户端图片优化器：在上传到 Supabase Storage 之前执行。 */
 const LEO_UPLOAD_LIMIT=9.5*1024*1024;
 function leoFormatBytes(n){return n>=1024*1024?(n/1024/1024).toFixed(2)+" MB":(n/1024).toFixed(0)+" KB";}
 function leoLoadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("无法读取图片文件"));};img.src=url;});}
