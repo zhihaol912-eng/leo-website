@@ -3,7 +3,7 @@ about:{kicker:"01 / THE PERSON",title:"About me",art:"art-about",copy:"你好，
 works:{kicker:"02 / CREATIVE OUTPUT",title:"Selected works",art:"art-works",copy:""},
 thoughts:{kicker:"03 / INNER WORLD",title:"Thoughts",art:"art-thoughts",copy:"一些想法，一些问题，一些还没有答案的事情。<br><br>记录正在发生的思考，也记录那些慢慢改变我的观点。<br><br><span class='quiet'>A COLLECTION OF THOUGHTS</span>"},
 contact:{kicker:"04 / SAY HELLO",title:"Connection",art:"art-contact",copy:"如果你想认识我、交流想法，或者有合作的可能，可以在这里留下联系信息。<br><br><span class='quiet'>zhihaol912@gmail.com</span>"}};
-const home=document.querySelector("#home"),detail=document.querySelector("#detail");let portfolioWorks=[],portfolioAssets={};
+const home=document.querySelector("#home"),detail=document.querySelector("#detail");let portfolioWorks=[],portfolioAssets={},portfolioCopy={};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let activeWorkCategory=null;
 function categoryLabel(value){const labels={PROJECT:"PROJECTS",DESIGN:"DESIGN",PHOTOGRAPHY:"PHOTOGRAPHY",EXPERIMENT:"EXPERIMENTS",WRITING:"WRITING",OTHER:"OTHER"};return labels[value]||String(value||"PROJECT").toUpperCase();}
@@ -40,7 +40,16 @@ renderWorks();
  const cfg=window.LEO_SUPABASE_CONFIG||{};
  if(!window.supabase||!cfg.url||!cfg.publishableKey)return;
  let client,refreshing=false,lastSnapshot="";
- const applyAssets=assets=>{
+
+ const copyTargets={"home.eyebrow":".intro .eyebrow","home.subtitle":".intro .subtitle","home.hint":".intro .hint","home.about":".art-about span","home.works":".art-works span","home.thoughts":".art-thoughts span","home.contact":".art-contact span","home.footnote":"#home .footnote","header.left":".topbar span:first-child","header.right":".topbar span:last-child","detail.archive":".detail-top > .eyebrow","detail.end":".end .eyebrow","detail.next":"#next-page","footer.right":"footer span:last-child"};
+ const applyCopy=values=>{
+  portfolioCopy=values||{};
+  Object.entries(copyTargets).forEach(([key,selector])=>{
+   const el=document.querySelector(selector),value=portfolioCopy[key];
+   if(el&&typeof value==="string"&&value.length)el.textContent=value;
+  });
+ };
+\n const applyAssets=assets=>{
   portfolioAssets={};
   (assets||[]).forEach(a=>{if(a.image_url)portfolioAssets[a.asset_key]=a.image_url;});
   const hero=document.querySelector(".hero-photo");
@@ -57,14 +66,14 @@ renderWorks();
   if(refreshing||document.visibilityState==="hidden")return;
   refreshing=true;
   try{
-   const [pageRes,assetRes,workRes]=await Promise.all([
+   const [pageRes,assetRes,workRes,copyRes]=await Promise.all([
     client.from("site_pages").select("slug,kicker,title,content_text"),
     client.from("site_assets").select("asset_key,image_url"),
-    client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false})
+    client.from("site_works").select("id,title,description,image_url,category,cover_image_url,gallery_urls,project_url,year,sort_order,featured,role_text,content_text").order("featured",{ascending:false}).order("sort_order").order("created_at",{ascending:false}),\n    client.from("site_copy").select("copy_key,copy_value")
    ]);
-   if(pageRes.error||assetRes.error||workRes.error){console.warn("LEO content refresh incomplete",pageRes.error||assetRes.error||workRes.error);return;}
-   const nextPages=pageRes.data||[],nextAssets=assetRes.data||[],nextWorks=workRes.data||[];
-   const snapshot=JSON.stringify({pages:nextPages,assets:nextAssets,works:nextWorks});
+   if(pageRes.error||assetRes.error||workRes.error||copyRes.error){console.warn("LEO content refresh incomplete",pageRes.error||assetRes.error||workRes.error||copyRes.error);return;}
+   const nextPages=pageRes.data||[],nextAssets=assetRes.data||[],nextWorks=workRes.data||[],nextCopy=Object.fromEntries((copyRes.data||[]).map(x=>[x.copy_key,x.copy_value]));
+   const snapshot=JSON.stringify({pages:nextPages,assets:nextAssets,works:nextWorks,copy:nextCopy});
    if(snapshot===lastSnapshot)return;
    lastSnapshot=snapshot;
    nextPages.forEach(r=>{
@@ -95,7 +104,7 @@ renderWorks();
   client.channel("leo-public-content-live")
    .on("postgres_changes",{event:"*",schema:"public",table:"site_works"},refreshContent)
    .on("postgres_changes",{event:"*",schema:"public",table:"site_assets"},refreshContent)
-   .on("postgres_changes",{event:"*",schema:"public",table:"site_pages"},refreshContent)
+   .on("postgres_changes",{event:"*",schema:"public",table:"site_pages"},refreshContent)\n   .on("postgres_changes",{event:"*",schema:"public",table:"site_copy"},refreshContent)
    .subscribe((status,error)=>{if(status!=="SUBSCRIBED")console.warn("LEO realtime status",status,error||"");});
   window.setInterval(refreshContent,45000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshContent();});
