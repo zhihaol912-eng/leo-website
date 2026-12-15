@@ -21,3 +21,14 @@ footer{text-align:center;color:#555;font-size:9px;letter-spacing:.2em;padding-to
 .gallery-edit-preview img{cursor:zoom-in}.photo-preview-modal{position:fixed;inset:0;z-index:1200;background:#000e;display:flex;align-items:center;justify-content:center;padding:22px}.photo-preview-modal[hidden]{display:none}.photo-preview-modal img{max-width:min(1100px,96vw);max-height:82vh;object-fit:contain;border-radius:10px}.photo-preview-modal button{position:absolute;top:18px;right:18px;margin:0}
 
 #copy-fields{display:grid;gap:2px}#copy-fields label{margin-top:16px}#copy-fields textarea{min-height:54px}@media(max-width:520px){.tabs{flex-wrap:wrap}.tabs button{flex:1 1 42%}}
+
+
+.copy-editor-item{padding:14px 0 18px;border-bottom:1px solid var(--line)}
+.copy-editor-item>label{margin:8px 0}
+.copy-style-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:0 12px 10px;border:1px solid var(--line);border-radius:12px;background:#0c0e12}
+.copy-style-grid label{margin:12px 0 4px;font-size:11px;color:#aeb0b8}
+.copy-style-grid input,.copy-style-grid select{margin-top:6px}
+.copy-style-grid input[type="color"]{height:42px;padding:4px;cursor:pointer}
+.copy-color-toggle{display:flex;align-items:center;gap:7px;margin-top:6px;color:#8f929b;font-size:10px}
+.copy-color-toggle input{width:auto;margin:0;accent-color:#ddd}
+@media(max-width:440px){.copy-style-grid{grid-template-columns:1fr}}
