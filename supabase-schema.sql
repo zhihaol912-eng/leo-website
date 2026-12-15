@@ -132,3 +132,66 @@ grant select on public.site_image_versions to anon, authenticated;
 grant insert, update, delete on public.site_image_versions to authenticated;
 create index if not exists site_image_versions_lookup_idx
   on public.site_image_versions (scope, reference_id, created_at desc);
+drop policy if exists "Admin can manage site pages" on public.site_pages;
+drop policy if exists "Admin can insert site pages" on public.site_pages;
+drop policy if exists "Admin can update site pages" on public.site_pages;
+drop policy if exists "Admin can delete site pages" on public.site_pages;
+create policy "Admin can insert site pages" on public.site_pages
+  for insert to authenticated
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can update site pages" on public.site_pages
+  for update to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com')
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can delete site pages" on public.site_pages
+  for delete to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+
+drop policy if exists "Admin can manage works" on public.site_works;
+drop policy if exists "Admin can insert works" on public.site_works;
+drop policy if exists "Admin can update works" on public.site_works;
+drop policy if exists "Admin can delete works" on public.site_works;
+create policy "Admin can insert works" on public.site_works
+  for insert to authenticated
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can update works" on public.site_works
+  for update to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com')
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can delete works" on public.site_works
+  for delete to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+
+drop policy if exists "Admin can manage site assets" on public.site_assets;
+drop policy if exists "Admin can insert site assets" on public.site_assets;
+drop policy if exists "Admin can update site assets" on public.site_assets;
+drop policy if exists "Admin can delete site assets" on public.site_assets;
+create policy "Admin can insert site assets" on public.site_assets
+  for insert to authenticated
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can update site assets" on public.site_assets
+  for update to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com')
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can delete site assets" on public.site_assets
+  for delete to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+
+drop policy if exists "Admin can manage LEO image versions" on public.site_image_versions;
+drop policy if exists "Admin can insert LEO image versions" on public.site_image_versions;
+drop policy if exists "Admin can update LEO image versions" on public.site_image_versions;
+drop policy if exists "Admin can delete LEO image versions" on public.site_image_versions;
+create policy "Admin can insert LEO image versions" on public.site_image_versions
+  for insert to authenticated
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can update LEO image versions" on public.site_image_versions
+  for update to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com')
+  with check ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+create policy "Admin can delete LEO image versions" on public.site_image_versions
+  for delete to authenticated
+  using ((select auth.jwt()) ->> 'email' = 'zhihaol912@gmail.com');
+
+revoke truncate, references, trigger on table
+  public.site_pages, public.site_works, public.site_assets, public.site_image_versions
+  from anon, authenticated;
