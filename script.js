@@ -46,7 +46,20 @@ renderWorks();
   portfolioCopy=values||{};
   Object.entries(copyTargets).forEach(([key,selector])=>{
    const el=document.querySelector(selector),value=portfolioCopy[key];
-   if(el&&typeof value==="string"&&value.length)el.textContent=value;
+   if(!el)return;
+   if(typeof value==="string"&&value.length)el.textContent=value;
+   const raw=portfolioCopy["style."+key];
+   let cfg={};try{cfg=JSON.parse(raw||"{}")||{};}catch(e){}
+   el.classList.remove("copy-effect-blink","copy-effect-pulse","copy-effect-neon","copy-effect-rainbow","copy-effect-shake");
+   el.style.color="";
+   el.style.textShadow="";
+   el.removeAttribute("data-copy-prefix");
+   el.removeAttribute("data-copy-speed");
+   if(/^#[0-9a-f]{6}$/i.test(cfg.color||""))el.style.color=cfg.color;
+   if(["blink","pulse","neon","rainbow","shake"].includes(cfg.effect))el.classList.add("copy-effect-"+cfg.effect);
+   if(cfg.effect==="neon")el.style.textShadow="0 0 7px currentColor,0 0 18px currentColor";
+   if(typeof cfg.prefix==="string"&&cfg.prefix.trim())el.setAttribute("data-copy-prefix",cfg.prefix.slice(0,8));
+   if(["slow","normal","fast"].includes(cfg.speed))el.setAttribute("data-copy-speed",cfg.speed);
   });
  };
 
