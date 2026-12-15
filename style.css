@@ -62,3 +62,23 @@ footer{border-top:1px solid #ffffff12}
 @media(max-width:620px){.category-grid{grid-template-columns:1fr;gap:28px}.category-image{aspect-ratio:16/9}.detail-top{flex-wrap:wrap}}
 
 .work-gallery{display:grid;gap:18px;margin:38px 0}.work-gallery-item{margin:0;min-width:0}.work-gallery-item img{display:block;width:100%;max-height:780px;object-fit:contain;background:#101115;border-radius:10px}.work-gallery-item figcaption{padding:10px 2px 18px;color:#a6a6ad;font-size:12px;line-height:1.8;letter-spacing:.04em}.work-gallery-item figcaption:empty{display:none}
+
+
+/* User-configurable text effects; scoped to labels selected in Publisher Studio. */
+.copy-effect-blink{animation:leoCopyBlink var(--copy-duration,1.4s) ease-in-out infinite}
+.copy-effect-pulse{display:inline-block;transform-origin:center;animation:leoCopyPulse var(--copy-duration,2.2s) ease-in-out infinite}
+.copy-effect-neon{animation:leoCopyNeon var(--copy-duration,2s) ease-in-out infinite alternate}
+.copy-effect-rainbow{display:inline-block;background:linear-gradient(90deg,#ff5f6d,#ffc371,#f9f871,#7cf7c5,#69b7ff,#c792ea,#ff5f6d);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:leoCopyRainbow var(--copy-duration,4s) linear infinite}
+.copy-effect-shake{display:inline-block;animation:leoCopyShake var(--copy-duration,1.2s) ease-in-out infinite}
+.copy-effect-blink[data-copy-speed="slow"],.copy-effect-neon[data-copy-speed="slow"]{--copy-duration:3s}
+.copy-effect-blink[data-copy-speed="fast"],.copy-effect-neon[data-copy-speed="fast"]{--copy-duration:.65s}
+.copy-effect-pulse[data-copy-speed="slow"]{--copy-duration:3.5s}.copy-effect-pulse[data-copy-speed="fast"]{--copy-duration:1.1s}
+.copy-effect-rainbow[data-copy-speed="slow"]{--copy-duration:7s}.copy-effect-rainbow[data-copy-speed="fast"]{--copy-duration:2s}
+.copy-effect-shake[data-copy-speed="slow"]{--copy-duration:2.2s}.copy-effect-shake[data-copy-speed="fast"]{--copy-duration:.55s}
+[data-copy-prefix]::before{content:attr(data-copy-prefix);display:inline-block;margin-right:.45em;color:inherit;text-shadow:inherit}
+@keyframes leoCopyBlink{0%,100%{opacity:1}50%{opacity:.28}}
+@keyframes leoCopyPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.16)}}
+@keyframes leoCopyNeon{0%,100%{filter:brightness(1)}50%{filter:brightness(1.8)}}
+@keyframes leoCopyRainbow{to{background-position:300% 50%}}
+@keyframes leoCopyShake{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-2px) rotate(-1deg)}75%{transform:translateX(2px) rotate(1deg)}}
+@media(prefers-reduced-motion:reduce){.copy-effect-blink,.copy-effect-pulse,.copy-effect-neon,.copy-effect-rainbow,.copy-effect-shake{animation:none!important}}
