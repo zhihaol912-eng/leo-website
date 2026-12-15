@@ -26,7 +26,7 @@ async function leoCompressImage(file){
 (() => {
 const cfg=window.LEO_SUPABASE_CONFIG||{},ready=window.supabase&&cfg.url&&cfg.publishableKey,$=id=>document.getElementById(id),show=(id,yes)=>$(id).hidden=!yes,ADMIN="zhihaol912@gmail.com";
 if(!ready){show("setup-warning",true);return;}const client=window.supabase.createClient(cfg.url,cfg.publishableKey);let pages=[],works=[],galleryDrafts=[];const msg=(id,s)=>$(id).textContent=s,esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function showDashboard(user){if(!user||user.email?.toLowerCase()!==ADMIN||!user.email_confirmed_at){await client.auth.signOut();show("dashboard",false);show("login-panel",true);msg("login-message","此账号没有发布者权限或邮箱尚未验证。");return;}show("login-panel",false);show("dashboard",true);$("signed-in-as").textContent=user.email;await loadPages();await loadWorks();await loadAssets();}
+async function showDashboard(user){if(!user||user.email?.toLowerCase()!==ADMIN||!user.email_confirmed_at){await client.auth.signOut();show("dashboard",false);show("login-panel",true);msg("login-message","此账号没有发布者权限或邮箱尚未验证。");return;}show("login-panel",false);show("dashboard",true);$("signed-in-as").textContent=user.email;await loadPages();await loadCopy();await loadWorks();await loadAssets();}
 async function loadPages(){const {data,error}=await client.from("site_pages").select("*").order("slug");if(error){msg("page-message","读取失败："+error.message);return;}pages=data||[];selectPage($("page-select").value);}
 function selectPage(slug){const p=pages.find(x=>x.slug===slug);$("page-kicker").value=p?.kicker||"";$("page-title").value=p?.title||"";$("page-content").value=p?.content_text||"";msg("page-message","");}
 $("page-select").addEventListener("change",e=>selectPage(e.target.value));
@@ -80,6 +80,22 @@ $("assets-list").addEventListener("click",async e=>{
   await loadAssets();
  }catch(error){msg("assets-message","上传失败："+error.message);}
  finally{button.disabled=false;}
+});
+
+
+const COPY_FIELDS=[["home.eyebrow","首页主标题上方英文","A WORLD THROUGH MY EYES"],["home.subtitle","首页姓名下方副标题","李志豪 · PERSONAL ARCHIVE"],["home.hint","首页探索提示","EXPLORE THE FRAGMENTS"],["home.about","首页 About 入口文字","01 — ABOUT ME"],["home.works","首页 Works 入口文字","02 — SELECTED WORKS"],["home.thoughts","首页 Thoughts 入口文字","03 — THOUGHTS"],["home.contact","首页 Connection 入口文字","04 — CONNECTION"],["home.footnote","首页底部提示","NO BUTTONS. JUST DISCOVERY."],["header.left","顶部左侧文字","PERSONAL DIGITAL SPACE"],["header.right","顶部右侧文字","EST. 2026"],["detail.archive","详情页顶部标识","PERSONAL ARCHIVE"],["detail.end","详情页章节结束提示","END OF THIS CHAPTER"],["detail.next","详情页下一章节文字","继续探索另一段故事 ↗"],["footer.right","网站页脚右侧文字","MADE OF MOMENTS"]];
+async function loadCopy(){
+ const {data,error}=await client.from("site_copy").select("copy_key,copy_value");
+ if(error){msg("copy-message","读取失败："+error.message);return;}
+ const values=new Map((data||[]).map(x=>[x.copy_key,x.copy_value]));
+ $("copy-fields").innerHTML=COPY_FIELDS.map(([key,label,def])=>'<label for="copy-'+key.replace(/[^a-z0-9]/gi,"-")+'">'+esc(label)+'</label><textarea rows="2" id="copy-'+key.replace(/[^a-z0-9]/gi,"-")+'" data-copy-key="'+key+'">'+esc(values.has(key)?values.get(key):def)+'</textarea>').join("");
+ msg("copy-message","已读取 "+COPY_FIELDS.length+" 项全站文字。");
+}
+$("save-copy").addEventListener("click",async()=>{
+ const b=$("save-copy");b.disabled=true;msg("copy-message","正在保存……");
+ const rows=Array.from($("copy-fields").querySelectorAll("[data-copy-key]")).map(el=>({copy_key:el.dataset.copyKey,copy_value:el.value,label:COPY_FIELDS.find(x=>x[0]===el.dataset.copyKey)?.[1]||el.dataset.copyKey,updated_at:new Date().toISOString()}));
+ const {error}=await client.from("site_copy").upsert(rows,{onConflict:"copy_key"});
+ b.disabled=false;msg("copy-message",error?"保存失败："+error.message:"已保存。游客端会自动同步，通常数秒内更新。");
 });
 
 function normalizeGallery(items){return (Array.isArray(items)?items:[]).map(item=>typeof item==="string"?{url:item,note:""}:{url:item?.url||item?.image_url||"",note:item?.note||item?.caption||""}).filter(x=>x.url);}
@@ -150,7 +166,7 @@ $("work-form").addEventListener("submit",async e=>{
  }catch(error){msg("work-message","保存失败："+error.message);}
  finally{if(b)b.disabled=false;}
 });
-document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));show("pages-panel",t.dataset.tab==="pages");show("works-panel",t.dataset.tab==="works");show("assets-panel",t.dataset.tab==="assets");if(t.dataset.tab==="assets")loadAssets();}));
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));show("copy-panel",t.dataset.tab==="copy");show("pages-panel",t.dataset.tab==="pages");show("works-panel",t.dataset.tab==="works");show("assets-panel",t.dataset.tab==="assets");if(t.dataset.tab==="assets")loadAssets();if(t.dataset.tab==="copy")loadCopy();}));
 $("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(email.toLowerCase()!==ADMIN){msg("login-message","请输入管理员邮箱后再申请重置。");return;}msg("login-message","正在发送密码重置邮件……");const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});msg("login-message",error?"发送失败："+error.message:"如果该邮箱已注册，请检查收件箱和垃圾邮件文件夹。");});
 $("recovery-form").addEventListener("submit",async e=>{e.preventDefault();const p=$("new-password").value;if(p!==$("confirm-password").value){msg("recovery-message","两次输入的密码不一致。");return;}const {error}=await client.auth.updateUser({password:p});if(error){msg("recovery-message","更新失败："+error.message);return;}msg("recovery-message","密码已更新，请返回登录页面。");await client.auth.signOut();show("recovery-panel",false);show("login-panel",true);});
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();msg("login-message","正在登录……");const {data,error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){msg("login-message","登录失败："+error.message);return;}await showDashboard(data.user);});
