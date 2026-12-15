@@ -41,7 +41,7 @@ renderWorks();
  if(!window.supabase||!cfg.url||!cfg.publishableKey)return;
  let client,refreshing=false,lastSnapshot="";
 
- const copyTargets={"home.eyebrow":".intro .eyebrow","home.subtitle":".intro .subtitle","home.hint":".intro .hint","home.about":".art-about span","home.works":".art-works span","home.thoughts":".art-thoughts span","home.contact":".art-contact span","home.footnote":"#home .footnote","header.left":".topbar span:first-child","header.right":".topbar span:last-child","detail.archive":".detail-top > .eyebrow","detail.end":".end .eyebrow","detail.next":"#next-page","footer.right":"footer span:last-child"};
+ const copyTargets={"home.title":".intro h1","home.eyebrow":".intro .eyebrow","home.subtitle":".intro .subtitle","home.hint":".intro .hint","home.about":".art-about span","home.works":".art-works span","home.thoughts":".art-thoughts span","home.contact":".art-contact span","home.footnote":"#home .footnote","header.left":".topbar span:first-child","header.right":".topbar span:last-child","detail.archive":".detail-top > .eyebrow","detail.end":".end .eyebrow","detail.next":"#next-page","footer.left":"footer span:first-child","footer.right":"footer span:last-child"};
  const applyCopy=values=>{
   portfolioCopy=values||{};
   Object.entries(copyTargets).forEach(([key,selector])=>{
