@@ -480,10 +480,24 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
             r.raise_for_status()
             raw = tmp / "slide_media.mp4"
             raw.write_bytes(r.content)
-            if "video" not in _probe_streams(raw):
+            streams = _probe_streams(raw)
+            # Some platform play URLs resolve to an audio-only rendition. Never
+            # deliver that as a video: retry through yt-dlp so it can select and
+            # merge the best video + audio streams with FFmpeg.
+            if "video" not in streams or "audio" not in streams:
                 raw.unlink(missing_ok=True)
-                raise RuntimeError("平台返回的资源没有视频画面，已拒绝交付错误文件。")
-            path, filename, mime = raw, f"视频_{index+1}.mp4", "video/mp4"
+                try:
+                    merged = _download_yt_dlp(url, "best", tmp)
+                    merged_streams = _probe_streams(merged)
+                    if "video" not in merged_streams:
+                        raise RuntimeError("合并结果没有视频画面。")
+                    path, filename, mime = merged, merged.name, "video/mp4"
+                except Exception as fallback_error:
+                    raise RuntimeError(
+                        "平台直链未提供完整音视频，备用合并也未成功；已阻止下载只有声音或缺少音轨的文件。"
+                    ) from fallback_error
+            else:
+                path, filename, mime = raw, f"视频_{index+1}.mp4", "video/mp4"
         else:
             path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"))
             filename, mime = path.name, "video/mp4"
