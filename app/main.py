@@ -448,21 +448,27 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
             path = _download_yt_dlp(url, "best", tmp, entry_index=index)
             filename, mime = path.name, "video/mp4"
         elif format_id.startswith("slide_") or kind == "douyin-browser":
-            # The browser adapter may expose a separate video URL for a slide.
+            # Format IDs are slide_<original item index>_<quality index>.
             items = private.get("items") or []
-            index = int(format_id.split("_", 1)[1]) if format_id.startswith("slide_") else 0
+            parts = format_id.split("_")
+            index = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+            quality_index = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
             item = next((x for x in items if x.get("index") == index), None)
             variants = (item or {}).get("formats") or private.get("formats") or []
-            if not variants or not variants[0].get("url"):
+            if not variants:
                 raise RuntimeError("没有找到该项目的视频资源。")
-            r = requests.get(variants[0]["url"], headers={"User-Agent": UA, "Referer": "https://www.douyin.com/"},
+            chosen = variants[min(quality_index, len(variants) - 1)]
+            media_url = chosen.get("url")
+            if not media_url:
+                raise RuntimeError("所选画质没有可用地址。")
+            r = requests.get(media_url, headers={"User-Agent": UA, "Referer": "https://www.douyin.com/"},
                              timeout=(10, 120))
             r.raise_for_status()
             raw = tmp / "slide_media.mp4"
             raw.write_bytes(r.content)
             if "video" not in _probe_streams(raw):
                 raw.unlink(missing_ok=True)
-                raise RuntimeError("平台返回的资源没有视频画面，不能作为视频交付。")
+                raise RuntimeError("平台返回的资源没有视频画面，已拒绝交付错误文件。")
             path, filename, mime = raw, f"视频_{index+1}.mp4", "video/mp4"
         else:
             path = _download_yt_dlp(url, format_id, tmp)
