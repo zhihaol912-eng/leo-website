@@ -425,6 +425,10 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
     tmp = Path(tempfile.mkdtemp(prefix="zhmedia-"))
     try:
         cached = cache_get(url)
+        if not cached:
+            # Rebuild the short-lived resource map if the visitor refreshed the page or cache expired.
+            parse(LinkIn(url=url))
+            cached = cache_get(url)
         private = cached[1] if cached else {}
         kind = private.get("kind")
         if format_id.startswith("gallery_") or format_id.startswith("image_"):
