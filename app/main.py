@@ -406,13 +406,23 @@ def parse(body: LinkIn):
         return cached[0]
     try:
         platform = "douyin" if is_douyin(url) else "yt-dlp"
-        try:
-            payload, private = _parse_info(url)
-            payload["platform"] = platform
-        except Exception as ydl_error:
-            if is_douyin(url):
+        if is_douyin(url):
+            # Public Douyin share pages are often slower through generic extractors.
+            # Prefer the page's public detail data; fall back to yt-dlp when that fails.
+            try:
                 payload, private = parse_douyin_browser(url)
-            else:
+            except Exception as browser_error:
+                try:
+                    payload, private = _parse_info(url)
+                except Exception as ydl_error:
+                    raise RuntimeError("抖音页面解析失败：" + str(browser_error)[:120] +
+                                       "；备用提取也未成功：" + str(ydl_error)[:120]) from ydl_error
+            payload["platform"] = "douyin"
+        else:
+            try:
+                payload, private = _parse_info(url)
+                payload["platform"] = platform
+            except Exception as ydl_error:
                 try:
                     urls = _gallery_urls(url)
                     payload, private = _gallery_payload(url, urls, platform)
@@ -514,7 +524,9 @@ def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: 
         for number, item_id in enumerate(selected_ids, start=1):
             item = item_map[item_id]
             download_id = item_id + "_0" if item_id.startswith("slide_") and item.get("media_type") == "video" else item_id
-            path, filename, _mime = _download_one(download_id, url, private, tmp)
+            item_dir = tmp / ("item_" + str(number))
+            item_dir.mkdir(parents=True, exist_ok=True)
+            path, filename, _mime = _download_one(download_id, url, private, item_dir)
             safe = "".join("_" if ch in ("/" + chr(92) + ':*?"<>|') else ch for ch in Path(filename).name).strip(" .")
             archive.write(path, arcname=str(number).zfill(2) + "_" + (safe or ("media_" + str(number))))
     return zip_path
