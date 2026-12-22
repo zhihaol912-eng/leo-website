@@ -489,8 +489,8 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
                 try:
                     merged = _download_yt_dlp(url, "best", tmp)
                     merged_streams = _probe_streams(merged)
-                    if "video" not in merged_streams:
-                        raise RuntimeError("合并结果没有视频画面。")
+                    if "video" not in merged_streams or "audio" not in merged_streams:
+                        raise RuntimeError("合并结果缺少视频画面或音轨。")
                     path, filename, mime = merged, merged.name, "video/mp4"
                 except Exception as fallback_error:
                     raise RuntimeError(
