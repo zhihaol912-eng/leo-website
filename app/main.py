@@ -305,6 +305,7 @@ def _download_yt_dlp(
         "overwrites": True,
         "ignoreerrors": False,
     })
+    code = 0
     with yt_dlp.YoutubeDL(opts) as ydl:
         if info_cache is not None:
             ydl.process_ie_result(selected_info, download=True)
