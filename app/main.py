@@ -15,7 +15,7 @@ class LinkIn(BaseModel):
 def checked_url(raw):
     raw = raw.strip()
     # Accept a complete platform share caption and extract its embedded HTTP(S) URL.
-    candidates = re.findall(r'https?://[^\\s<>"\\']+', raw, flags=re.I)
+    candidates = re.findall(r'https?://[^\s<>"\']+', raw, flags=re.I)
     if candidates:
         cleaned = [x.rstrip("，。；：！？、）》】」』,.;!?") for x in candidates]
         douyin = next((x for x in cleaned if "douyin.com" in (urlparse(x).hostname or "").lower()), None)
