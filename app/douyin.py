@@ -45,7 +45,14 @@ async () => {
     try {
       const endpoint = "/aweme/v1/web/aweme/detail/?aweme_id=" + encodeURIComponent(id) +
         "&aid=6383&channel=channel_pc_web&device_platform=webapp";
-      const response = await fetch(endpoint, {credentials:"include"});
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6500);
+      let response;
+      try {
+        response = await fetch(endpoint, {credentials:"include", signal:controller.signal});
+      } finally {
+        clearTimeout(timer);
+      }
       const json = await response.json();
       if (json.status_code === 0) aweme = json.aweme_detail || null;
     } catch (_) {}
@@ -107,12 +114,20 @@ def _open(url):
             locale="zh-CN",
         )
         page = context.new_page()
-        page.goto(url, wait_until="domcontentloaded", timeout=15000)
-        # Avoid waiting for networkidle: social pages often keep analytics connections open.
+        # The extractor only needs page scripts and public detail JSON; images, fonts and
+        # embedded media add weight without helping metadata extraction.
+        def trim_heavy_assets(route):
+            if route.request.resource_type in ("image", "media", "font"):
+                route.abort()
+            else:
+                route.continue_()
+        page.route("**/*", trim_heavy_assets)
+        page.goto(url, wait_until="domcontentloaded", timeout=10000)
+        # Avoid waiting for networkidle: social pages keep analytics connections open.
         try:
             page.wait_for_function(
-                "() => !!(window.SSR_RENDER_DATA?.app?.videoDetail || document.querySelector('video, img'))",
-                timeout=2500,
+                "() => !!(window.SSR_RENDER_DATA?.app?.videoDetail || document.querySelector('video') || [...document.images].some(x => /aweme[-_]image/i.test(x.src)))",
+                timeout=1200,
             )
         except Exception:
             pass
