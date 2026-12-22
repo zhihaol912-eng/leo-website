@@ -13,6 +13,13 @@ app=FastAPI(title="ZH Media Tool",version="2.0.0")
 class LinkIn(BaseModel):
     url:str=Field(min_length=8,max_length=4096)
 def checked_url(raw):
+    raw = raw.strip()
+    # Accept a complete platform share caption and extract its embedded HTTP(S) URL.
+    candidates = re.findall(r'https?://[^\\s<>"\\']+', raw, flags=re.I)
+    if candidates:
+        cleaned = [x.rstrip("，。；：！？、）》】」』,.;!?") for x in candidates]
+        douyin = next((x for x in cleaned if "douyin.com" in (urlparse(x).hostname or "").lower()), None)
+        raw = douyin or cleaned[0]
     u=urlparse(raw.strip())
     if u.scheme not in ("http","https") or not u.hostname: raise HTTPException(400,"请输入有效的公开视频链接")
     host=u.hostname.lower()
