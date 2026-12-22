@@ -152,6 +152,13 @@ def parse_douyin_browser(url):
                 "thumbnail": preview,
                 "preview_url": video_formats[0].get("url") if kind == "video" and video_formats else None,
                 "download_id": f"slide_{item.get('index', i)}" if kind == "video" else (f"image_{image_index}" if image_index is not None else None),
+                "formats": [
+                    {"format_id": f"slide_{item.get('index', i)}_{j}",
+                     "height": f.get("height") or None, "width": f.get("width") or None,
+                     "bitrate": f.get("bitrate") or None, "ext": "mp4",
+                     "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                    for j, f in enumerate(video_formats)
+                ],
             })
         if not items and data.get("formats"):
             items.append({
