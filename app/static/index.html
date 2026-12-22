@@ -1,11 +1,271 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b111b"><title>ZH 媒体下载</title><style>
-:root{color-scheme:dark;font-family:system-ui;background:#0b111b;color:#edf2fa}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:20px;background:radial-gradient(ellipse at 50% 0,#1b2b42,#0b111b 60%)}main{max-width:850px;margin:5vh auto;background:#131d2b;border:1px solid #2b3b50;border-radius:22px;padding:26px;box-shadow:0 22px 75px #0007}h1{margin:0 0 6px;font-size:27px}p{color:#aab8cb;line-height:1.6}.entry{display:flex;gap:10px;margin:20px 0 8px}input{flex:1;min-width:0;background:#0c1522;border:1px solid #34475f;color:white;border-radius:12px;padding:15px;font-size:15px}button{border:0;border-radius:11px;padding:13px 18px;background:#dceaff;color:#132039;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.muted{font-size:13px;color:#8393a8}.status{margin:16px 0;padding:13px 15px;border-radius:12px;background:#0c1522;color:#b9c8dc;white-space:pre-wrap;overflow-wrap:anywhere}.result{display:none;margin-top:18px;border-top:1px solid #2d3c50;padding-top:18px}.hero{display:flex;gap:15px;align-items:flex-start}.hero img{width:160px;max-height:120px;object-fit:cover;border-radius:12px;background:#0c1522}.hero h2{font-size:19px;margin:2px 0 6px}.format{display:flex;justify-content:space-between;gap:14px;align-items:center;border-bottom:1px solid #29394f;padding:12px 0}.format small{display:block;color:#93a3b8;margin-top:4px}.format button,.image-card button,.all{padding:9px 12px;font-size:13px;white-space:nowrap}.images{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:14px 0}.image-card{background:#0c1522;border:1px solid #2b3b50;border-radius:12px;overflow:hidden}.image-card img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover}.image-card button{width:100%;border-radius:0}.all{margin-top:12px}.foot{font-size:12px;color:#71839b;margin-top:18px}@media(max-width:580px){body{padding:10px}main{margin:2vh auto;padding:18px}.entry{flex-direction:column}.entry button{width:100%}.hero img{width:110px}.format{align-items:flex-start}}
-</style></head><body><main><h1>ZH 媒体下载</h1><p>粘贴公开视频链接或整段分享文案。抖音支持视频、图集和混合图文；其他网站尝试使用通用解析。</p><div class="entry"><input id="url" placeholder="粘贴完整分享文案或网址…" autocomplete="off"><button id="parse">识别内容</button></div><div class="muted">仅处理你有权访问和保存的公开内容；不破解付费、私密或 DRM 保护。</div><div id="status" class="status" role="status">等待粘贴链接。</div><section id="result" class="result"><div class="hero"><img id="cover" alt="" style="display:none"><div><h2 id="title"></h2><div class="muted" id="meta"></div></div></div><div id="formats"></div><div id="images" class="images"></div><div id="allImages"></div><p class="foot" id="note"></p></section></main>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>ZH Media Downloader</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#171717;background:#f7f7f7}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(180deg,#fff 0%,#f6f6f6 100%)}
+main{width:min(960px,calc(100% - 28px));margin:34px auto 60px}
+.brand{font-size:clamp(28px,5vw,40px);font-weight:750;letter-spacing:-1.2px;margin:0}
+.sub{color:#737373;margin:10px 0 28px;font-size:15px}
+.panel{background:#fff;border:1px solid #e7e7e7;border-radius:26px;padding:24px;box-shadow:0 10px 34px #00000008}
+.inputbox{background:#f3f3f3;border-radius:20px;padding:20px}
+.inputbox label{display:block;font-weight:650;font-size:18px;margin:0 0 14px}
+textarea{display:block;width:100%;min-height:104px;resize:vertical;border:0;outline:none;background:#fff;border-radius:15px;padding:16px;font:inherit;font-size:16px;color:#171717;box-shadow:inset 0 0 0 1px #ededed}
+textarea::placeholder{color:#a3a3a3}
+button{font:inherit;cursor:pointer;border:0}
+.primary{display:block;width:100%;margin-top:14px;background:#111;color:#fff;border-radius:999px;padding:16px 20px;font-size:17px;font-weight:650;transition:opacity .15s}
+button:disabled{opacity:.5;cursor:wait}
+.helper{margin:12px 2px 0;color:#8a8a8a;font-size:12px;line-height:1.6}
+.status{display:none;margin-top:16px;border-radius:13px;padding:12px 15px;background:#f5f5f5;color:#525252;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.status.show{display:block}
+.result{display:none;margin-top:27px}
+.result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+.result-head h2{font-size:23px;margin:0;font-weight:750}
+.count{background:#edf8f0;color:#21834a;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:650;white-space:nowrap}
+.meta{color:#777;font-size:13px;margin:0 0 13px}
+.carousel-shell{position:relative}
+.carousel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:21px;background:#111;touch-action:pan-y}
+.carousel::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;width:100%;scroll-snap-align:center;scroll-snap-stop:always;position:relative;display:flex;align-items:center;justify-content:center;min-height:270px;max-height:64vh;aspect-ratio:16/10;background:#111;overflow:hidden}
+.slide img,.slide video{display:block;width:100%;height:100%;max-height:64vh;object-fit:contain;background:#111}
+.slide .empty{color:#ddd;text-align:center;padding:28px}
+.media-tag{position:absolute;top:14px;left:14px;border-radius:99px;padding:6px 10px;background:#0009;color:white;font-size:12px;z-index:2;backdrop-filter:blur(8px)}
+.arrow{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#fffffff0;color:#111;font-size:24px;box-shadow:0 3px 18px #0002;z-index:4}
+.arrow.left{left:12px}.arrow.right{right:12px}
+.arrow:disabled{opacity:.25}
+.carousel-meta{display:flex;align-items:center;justify-content:space-between;margin:11px 2px 0;color:#777;font-size:13px}
+.thumbs{display:flex;gap:9px;overflow-x:auto;padding:12px 1px 4px;scrollbar-width:thin}
+.thumb{flex:0 0 70px;width:70px;height:58px;border-radius:11px;overflow:hidden;border:2px solid transparent;background:#eee;padding:0;position:relative}
+.thumb.active{border-color:#111}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb span{position:absolute;right:4px;bottom:3px;color:white;background:#0009;border-radius:5px;padding:1px 4px;font-size:9px}
+.download-panel{margin-top:17px;background:#f4f4f4;border-radius:18px;padding:17px}
+.download-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.download-title{font-weight:700;font-size:16px}
+.quality{margin-top:12px;width:100%;border:1px solid #ddd;background:white;border-radius:12px;padding:12px 14px;font:inherit;color:#222}
+.actions{display:flex;gap:10px;margin-top:12px}
+.action{flex:1;padding:13px 14px;border-radius:999px;background:#111;color:white;font-weight:650}
+.action.secondary{background:#fff;color:#222;border:1px solid #ddd}
+.note{margin:14px 2px 0;color:#929292;font-size:12px;line-height:1.6}
+@media(min-width:700px){main{margin-top:54px}.panel{padding:30px}.inputbox{padding:24px}.slide{min-height:360px}.thumb{flex-basis:86px;width:86px;height:68px}}
+@media(max-width:560px){main{width:calc(100% - 18px);margin:14px auto 36px}.panel{padding:15px;border-radius:22px}.inputbox{padding:15px;border-radius:17px}.inputbox label{font-size:16px}.result-head h2{font-size:21px}.slide{min-height:225px}.actions{flex-direction:column}.arrow{width:36px;height:36px;font-size:21px}.arrow.left{left:7px}.arrow.right{right:7px}}
+</style>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <h1 class="brand">ZH Media Downloader</h1>
+    <p class="sub">智能媒体解析 · 视频 · 图集 · 动图</p>
+    <div class="inputbox">
+      <label for="shareText">粘贴分享链接或整段分享文案</label>
+      <textarea id="shareText" placeholder="粘贴抖音、快手、B站、小红书等分享内容……"></textarea>
+      <button id="parseBtn" class="primary">开始解析</button>
+    </div>
+    <div class="helper">仅处理你有权访问和保存的公开内容；不破解付费、私密或 DRM 保护内容。</div>
+    <div id="status" class="status" role="status"></div>
+
+    <section id="result" class="result">
+      <div class="result-head">
+        <h2>解析结果</h2>
+        <span id="itemCount" class="count">0 项</span>
+      </div>
+      <div id="meta" class="meta"></div>
+      <div class="carousel-shell">
+        <button id="prevBtn" class="arrow left" aria-label="上一个媒体">‹</button>
+        <div id="carousel" class="carousel" aria-label="解析出的媒体，可左右滑动"></div>
+        <button id="nextBtn" class="arrow right" aria-label="下一个媒体">›</button>
+      </div>
+      <div class="carousel-meta"><span id="currentLabel">1 / 1</span><span>左右滑动浏览全部内容</span></div>
+      <div id="thumbs" class="thumbs"></div>
+      <div class="download-panel">
+        <div class="download-row">
+          <span id="downloadTitle" class="download-title">下载当前媒体</span>
+          <span id="downloadKind" class="count">视频</span>
+        </div>
+        <select id="quality" class="quality" aria-label="选择视频画质" hidden></select>
+        <div class="actions">
+          <button id="downloadCurrent" class="action">下载当前媒体</button>
+          <button id="downloadAll" class="action secondary" hidden>打包下载全部图片</button>
+        </div>
+      </div>
+      <p id="sourceNote" class="note"></p>
+    </section>
+  </section>
+</main>
 <script>
-const $=id=>document.getElementById(id);let currentUrl="",dataNow=null;
-function say(s){$("status").textContent=s}
-function extractUrl(text){const xs=(text.match(/https?:\/\/[^\s<>"'“”‘’]+/gi)||[]).map(x=>x.replace(/[，。；：！？、）》】」』,.;!?]+$/g,""));return xs.find(x=>{try{return new URL(x).hostname.toLowerCase().endsWith("douyin.com")}catch{return false}})||xs[0]||""}
-function safeName(s){return (s||"media").replace(/[\\/:*?"<>|]/g,"_").slice(0,80)}
-async function save(id,ext){const r=await fetch("/api/download?format_id="+encodeURIComponent(id),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:currentUrl})});if(!r.ok){let d={};try{d=await r.json()}catch{}throw Error(d.detail||"下载失败")}const blob=await r.blob(),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=safeName(dataNow?.title)+"."+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
-$("parse").onclick=async()=>{const raw=$("url").value.trim();if(!raw)return say("请先粘贴分享文案或链接");currentUrl=extractUrl(raw);if(!currentUrl)return say("没有找到有效网址");$("parse").disabled=true;$("result").style.display="none";say("已提取："+currentUrl+"\n正在识别媒体内容…");try{const r=await fetch("/api/parse",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:currentUrl})});const d=await r.json();if(!r.ok)throw Error(d.detail||"识别失败");dataNow=d;$("title").textContent=d.title||"媒体内容";$("meta").textContent=[d.uploader,d.duration?Math.round(d.duration)+" 秒":"",d.type==="image"?"图集":d.type==="slide"?"混合内容":"视频"].filter(Boolean).join(" · ");const cover=$("cover");if(d.thumbnail){cover.src=d.thumbnail;cover.style.display="block"}else cover.style.display="none";$("formats").replaceChildren();$("images").replaceChildren();$("allImages").replaceChildren();(d.formats||[]).forEach((f,i)=>{const row=document.createElement("div");row.className="format";const info=document.createElement("div"),name=document.createElement("strong"),small=document.createElement("small");name.textContent=(f.height?f.height+"p":"可用画质")+" · "+(f.ext||"mp4").toUpperCase();small.textContent=[f.bitrate?Math.round(f.bitrate/1000)+" kbps":"",f.filesize?Math.round(f.filesize/1048576)+" MB":"",f.note||""].filter(Boolean).join(" · ");info.append(name,small);const b=document.createElement("button");b.textContent=i===0?"下载最高画质":"下载此版本";b.onclick=async()=>{b.disabled=true;try{say("正在下载…");await save(f.format_id,f.ext||"mp4");say("下载已开始")}catch(e){say(e.message)}finally{b.disabled=false}};row.append(info,b);$("formats").append(row)});const imgs=(d.items||[]).filter(x=>x.media_type==="image");imgs.forEach(item=>{const card=document.createElement("div");card.className="image-card";const im=document.createElement("img");im.loading="lazy";im.src=item.thumbnail||"";const b=document.createElement("button");b.textContent="下载这张";b.onclick=async()=>{try{await save("image_"+item.index,"jpg");say("图片下载已开始")}catch(e){say(e.message)}};card.append(im,b);$("images").append(card)});if(imgs.length){const b=document.createElement("button");b.className="all";b.textContent="打包下载全部 "+imgs.length+" 张图片";b.onclick=async()=>{try{await save("all_images","zip");say("图集压缩包已开始下载")}catch(e){say(e.message)}};$("allImages").append(b)};(d.items||[]).filter(x=>x.media_type==="video"&&d.type==="slide").forEach(item=>{const row=document.createElement("div");row.className="format";const label=document.createElement("strong");label.textContent="第 "+(item.index+1)+" 页视频";const b=document.createElement("button");b.textContent="下载此页";b.onclick=async()=>{try{await save("slide_"+item.index,"mp4");say("视频下载已开始")}catch(e){say(e.message)}};row.append(label,b);$("formats").append(row)});$("note").textContent=d.source_note||"资源质量以平台当前公开提供的版本为准。";$("result").style.display="block";say("识别完成："+(d.formats||[]).length+" 个视频版本，"+imgs.length+" 张图片。")}catch(e){say(e.message||"识别失败")}finally{$("parse").disabled=false}};
-</script></body></html>
+const $ = id => document.getElementById(id);
+const state = {url:"",data:null,items:[],index:0,formatByItem:{}};
+function say(message){$("status").textContent=message;$("status").classList.add("show")}
+function hideStatus(){$("status").classList.remove("show")}
+function extractUrl(raw){
+  const matches=raw.match(/https?:\/\/[^\s<>"'“”‘’]+/gi)||[];
+  const clean=[...new Set(matches.map(x=>x.replace(/[，。；：！？、）》】」』,.;!?]+$/g,""))];
+  const douyin=clean.find(x=>{try{return new URL(x).hostname.toLowerCase().endsWith("douyin.com")}catch{return false}});
+  return douyin||clean[0]||"";
+}
+function mediaKind(item){
+  if(item.media_type==="video")return "视频";
+  if(item.media_type==="animation")return "动图";
+  return "图片";
+}
+function normalizeItems(data){
+  const items=Array.isArray(data.items)?data.items:[];
+  if(items.length)return items;
+  if(data.type==="video"||data.formats?.length){
+    return [{index:0,media_type:"video",title:data.title||"视频",thumbnail:data.thumbnail,
+      preview_url:data.preview_url||null,download_id:"best",formats:data.formats||[]}];
+  }
+  return [];
+}
+function createSlide(item,index){
+  const slide=document.createElement("article");slide.className="slide";
+  const tag=document.createElement("span");tag.className="media-tag";tag.textContent=mediaKind(item)+" "+(index+1);slide.append(tag);
+  const url=item.preview_url||item.thumbnail;
+  if(item.media_type==="video" && item.preview_url){
+    const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";
+    if(item.thumbnail)video.poster=item.thumbnail;
+    const source=document.createElement("source");source.src=item.preview_url;video.append(source);
+    video.addEventListener("error",()=>{video.remove();const fallback=document.createElement("img");fallback.src=item.thumbnail||"";fallback.alt="视频预览";slide.append(fallback);});
+    slide.append(video);
+  }else if(url){
+    const img=document.createElement("img");img.src=url;img.alt=item.title||mediaKind(item);img.loading=index===0?"eager":"lazy";slide.append(img);
+  }else{
+    const empty=document.createElement("div");empty.className="empty";empty.textContent="平台暂未提供可直接预览的画面，但仍可尝试下载该资源。";slide.append(empty);
+  }
+  return slide;
+}
+function formatOptions(item){
+  if(item.formats?.length)return item.formats;
+  if(state.data?.formats?.length)return state.data.formats;
+  return [];
+}
+function selectedFormat(item){
+  const formats=formatOptions(item);
+  if(!formats.length)return "best";
+  const saved=state.formatByItem[state.index];
+  return saved||formats[0].format_id||"best";
+}
+function renderControls(){
+  const item=state.items[state.index];if(!item)return;
+  const formats=formatOptions(item);
+  const select=$("quality");select.replaceChildren();
+  if(item.media_type==="video"&&formats.length){
+    formats.forEach((f,i)=>{
+      const opt=document.createElement("option");opt.value=f.format_id||"best";
+      const resolution=f.height?f.height+"P":"平台可用画质";
+      const audio=f.has_audio===false?" · 需合并音轨":(f.has_audio===true?" · 含音轨":"");
+      const size=f.filesize?" · "+(f.filesize/1048576).toFixed(1)+" MB":"";
+      opt.textContent=resolution+audio+size+(f.note?" · "+f.note:"");
+      select.append(opt);
+    });
+    select.value=selectedFormat(item);select.hidden=false;
+    select.onchange=()=>{state.formatByItem[state.index]=select.value};
+  }else select.hidden=true;
+  $("downloadTitle").textContent="下载当前"+mediaKind(item);
+  $("downloadKind").textContent=mediaKind(item);
+  $("downloadCurrent").textContent="下载当前"+mediaKind(item);
+  $("downloadAll").hidden=!state.items.some(x=>["image","animation"].includes(x.media_type));
+}
+function setIndex(next){
+  if(!state.items.length)return;
+  state.index=Math.max(0,Math.min(next,state.items.length-1));
+  $("carousel").scrollTo({left:$("carousel").clientWidth*state.index,behavior:"smooth"});
+  updateActive();
+}
+function updateActive(){
+  const item=state.items[state.index];if(!item)return;
+  $("currentLabel").textContent=(state.index+1)+" / "+state.items.length;
+  $("prevBtn").disabled=state.index===0;$("nextBtn").disabled=state.index===state.items.length-1;
+  [...$("thumbs").children].forEach((el,i)=>el.classList.toggle("active",i===state.index));
+  renderControls();
+}
+let scrollTimer=null;
+$("carousel").addEventListener("scroll",()=>{
+  clearTimeout(scrollTimer);
+  scrollTimer=setTimeout(()=>{
+    const width=$("carousel").clientWidth||1;
+    const index=Math.round($("carousel").scrollLeft/width);
+    if(index!==state.index){state.index=Math.max(0,Math.min(index,state.items.length-1));updateActive()}
+  },70);
+});
+$("prevBtn").onclick=()=>setIndex(state.index-1);
+$("nextBtn").onclick=()=>setIndex(state.index+1);
+document.addEventListener("keydown",e=>{
+  if($("result").style.display!=="block")return;
+  if(e.key==="ArrowLeft")setIndex(state.index-1);
+  if(e.key==="ArrowRight")setIndex(state.index+1);
+});
+async function downloadResource(downloadId){
+  const response=await fetch("/api/download?format_id="+encodeURIComponent(downloadId),{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:state.url})
+  });
+  if(!response.ok){let data={};try{data=await response.json()}catch{}throw new Error(data.detail||"下载失败");}
+  const blob=await response.blob();const objectUrl=URL.createObjectURL(blob);
+  const disposition=response.headers.get("content-disposition")||"";
+  let filename="";
+  const utf=disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const plain=disposition.match(/filename="?([^";]+)"?/i);
+  try{filename=utf?decodeURIComponent(utf[1]):(plain?plain[1]:"")}catch{}
+  const fallback=(state.data?.title||"media").replace(/[\\/:*?"<>|]/g,"_").slice(0,80);
+  const anchor=document.createElement("a");anchor.href=objectUrl;anchor.download=filename||fallback;
+  document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+}
+$("downloadCurrent").onclick=async()=>{
+  const item=state.items[state.index];if(!item)return;
+  let id=item.download_id||"best";
+  const fmt=selectedFormat(item);
+  if(item.media_type==="video"){
+    if(id.startsWith("slide_")){
+      const base=id.split("_");id=base.length>=2?base[0]+"_"+base[1]+"_"+Math.max(0,formatOptions(item).findIndex(x=>x.format_id===fmt)):id;
+    }else if(fmt!=="best")id=fmt;
+  }
+  const button=$("downloadCurrent");button.disabled=true;say("正在准备文件并检查视频、音频轨道…");
+  try{await downloadResource(id);say("文件已交给浏览器保存。")}
+  catch(e){say(e.message)}
+  finally{button.disabled=false}
+};
+$("downloadAll").onclick=async()=>{
+  const button=$("downloadAll");button.disabled=true;say("正在打包图片和动图…");
+  try{await downloadResource("all_images");say("媒体合集已开始下载。")}
+  catch(e){say(e.message)}
+  finally{button.disabled=false}
+};
+function showResults(data){
+  state.data=data;state.items=normalizeItems(data);state.index=0;state.formatByItem={};
+  if(!state.items.length)throw new Error("解析成功，但没有可展示的媒体资源。");
+  $("carousel").replaceChildren();$("thumbs").replaceChildren();
+  state.items.forEach((item,index)=>{
+    $("carousel").append(createSlide(item,index));
+    const button=document.createElement("button");button.className="thumb";button.type="button";button.title="查看第 "+(index+1)+" 项";
+    if(item.thumbnail){const img=document.createElement("img");img.src=item.thumbnail;img.alt="";button.append(img)}
+    else{button.textContent=mediaKind(item)}
+    const label=document.createElement("span");label.textContent=mediaKind(item);button.append(label);
+    button.onclick=()=>setIndex(index);$("thumbs").append(button);
+  });
+  $("itemCount").textContent=state.items.length+" 项";
+  $("meta").textContent=[data.uploader,data.duration?Math.round(data.duration)+" 秒":"",data.platform||""].filter(Boolean).join(" · ");
+  $("sourceNote").textContent=data.source_note||"媒体资源以平台当前公开提供的版本为准。";
+  $("result").style.display="block";
+  updateActive();
+}
+$("parseBtn").onclick=async()=>{
+  const raw=$("shareText").value.trim();if(!raw)return say("请先粘贴分享内容或链接。");
+  state.url=extractUrl(raw);if(!state.url)return say("没有识别到有效的 HTTPS 链接。");
+  const button=$("parseBtn");button.disabled=true;$("result").style.display="none";say("已提取链接，正在识别平台和媒体资源…");
+  const started=performance.now();
+  try{
+    const response=await fetch("/api/parse",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:state.url})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail||"解析失败");
+    showResults(data);const seconds=((performance.now()-started)/1000).toFixed(1);
+    say("解析完成 · "+state.items.length+" 项媒体 · 用时 "+seconds+" 秒。");
+  }catch(e){say(e.message||"解析失败，请稍后重试。")}
+  finally{button.disabled=false}
+};
+</script>
+</body>
+</html>
