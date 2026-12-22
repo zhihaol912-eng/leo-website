@@ -1,90 +1,482 @@
-import ipaddress, re, shutil, socket, tempfile
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
+
+import requests
 import yt_dlp
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
-from app.douyin import parse_douyin, download_douyin
 
-ROOT=Path(__file__).resolve().parent
-app=FastAPI(title="ZH Media Tool",version="3.0.0")
+from app.douyin import parse_douyin_browser
+
+ROOT = Path(__file__).resolve().parent
+app = FastAPI(title="ZH Media Downloader", version="4.0.0")
+CACHE_TTL = 300
+CACHE_MAX = 128
+_CACHE: dict[str, tuple[float, dict, dict]] = {}
+_CACHE_LOCK = threading.RLock()
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+
 class LinkIn(BaseModel):
-    url:str=Field(min_length=8,max_length=4096)
+    url: str = Field(min_length=8, max_length=4096)
 
-def extract_url(raw):
-    candidates=re.findall(r"https?://[^\s<>\"']+",raw.strip(),flags=re.I)
-    cleaned=[x.rstrip("，。；：！？、）》】」』,.;!?") for x in candidates]
-    if not cleaned and raw.strip().lower().startswith(("http://","https://")): cleaned=[raw.strip()]
-    if not cleaned: raise HTTPException(400,"没有识别到链接，请粘贴完整分享文案或网址。")
-    return next((x for x in cleaned if (urlparse(x).hostname or "").lower().endswith("douyin.com")),cleaned[0])
 
-def checked_url(raw):
-    url=extract_url(raw);u=urlparse(url)
-    if u.scheme not in ("http","https") or not u.hostname: raise HTTPException(400,"请输入有效网址")
-    host=u.hostname.lower()
-    if host=="localhost" or host.endswith((".local",".internal")): raise HTTPException(400,"不允许访问本地或内网地址")
+def extract_url(raw: str) -> str:
+    candidates = re.findall(r"https?://[^\s<>\"'“”‘’]+", raw.strip(), flags=re.I)
+    cleaned = [x.rstrip("，。；：！？、）》】」』,.;!?") for x in candidates]
+    if not cleaned and raw.strip().lower().startswith(("http://", "https://")):
+        cleaned = [raw.strip()]
+    if not cleaned:
+        raise HTTPException(400, "没有识别到链接，请粘贴完整分享文案或网址。")
+    for candidate in cleaned:
+        host = (urlparse(candidate).hostname or "").lower()
+        if host == "douyin.com" or host.endswith(".douyin.com"):
+            return candidate
+    return cleaned[0]
+
+
+def checked_url(raw: str) -> str:
+    url = extract_url(raw)
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise HTTPException(400, "请输入有效网址。")
+    host = u.hostname.lower()
+    if host == "localhost" or host.endswith((".local", ".internal")):
+        raise HTTPException(400, "不允许访问本地或内网地址。")
     try:
-        for item in socket.getaddrinfo(host,None):
-            if not ipaddress.ip_address(item[4][0]).is_global: raise HTTPException(400,"不允许访问本地或内网地址")
-    except socket.gaierror: raise HTTPException(400,"无法识别链接域名")
+        for item in socket.getaddrinfo(host, None):
+            if not ipaddress.ip_address(item[4][0]).is_global:
+                raise HTTPException(400, "不允许访问本地或内网地址。")
+    except socket.gaierror:
+        raise HTTPException(400, "无法识别链接域名。")
     return url
 
-def is_douyin(url):
-    host=(urlparse(url).hostname or "").lower()
-    return host=="douyin.com" or host.endswith(".douyin.com")
 
-@app.get("/",include_in_schema=False)
-def home(): return FileResponse(ROOT/"static"/"index.html")
+def is_douyin(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host == "douyin.com" or host.endswith(".douyin.com")
+
+
+def cache_get(url: str):
+    now = time.time()
+    with _CACHE_LOCK:
+        entry = _CACHE.get(url)
+        if not entry:
+            return None
+        expires, payload, private = entry
+        if expires < now:
+            _CACHE.pop(url, None)
+            return None
+        return payload, private
+
+
+def cache_put(url: str, payload: dict, private: dict):
+    now = time.time()
+    with _CACHE_LOCK:
+        expired = [k for k, v in _CACHE.items() if v[0] < now]
+        for key in expired:
+            _CACHE.pop(key, None)
+        if len(_CACHE) >= CACHE_MAX:
+            oldest = min(_CACHE, key=lambda k: _CACHE[k][0])
+            _CACHE.pop(oldest, None)
+        _CACHE[url] = (now + CACHE_TTL, payload, private)
+
+
+def ydl_options(*, download: bool = False) -> dict:
+    return {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": False,
+        "skip_download": not download,
+        "socket_timeout": 18 if not download else 45,
+        "retries": 1 if not download else 3,
+        "fragment_retries": 2,
+        "extractor_retries": 1,
+        "concurrent_fragment_downloads": 4,
+        "format_sort": ["res", "fps", "br", "asr"],
+        "format_sort_force": True,
+        "http_headers": {"User-Agent": UA},
+    }
+
+
+def _video_formats(info: dict) -> list[dict]:
+    result = []
+    for f in info.get("formats") or []:
+        if not f.get("url") or f.get("vcodec") in (None, "none"):
+            continue
+        result.append({
+            "format_id": str(f.get("format_id", "")),
+            "height": f.get("height"),
+            "width": f.get("width"),
+            "fps": f.get("fps"),
+            "ext": f.get("ext") or "mp4",
+            "filesize": f.get("filesize") or f.get("filesize_approx"),
+            "bitrate": f.get("tbr"),
+            "has_audio": f.get("acodec") not in (None, "none"),
+            "note": f.get("format_note") or f.get("format") or "",
+        })
+    result.sort(
+        key=lambda x: (
+            x["height"] or 0,
+            x["fps"] or 0,
+            bool(x["has_audio"]),
+            x["bitrate"] or 0,
+            x["filesize"] or 0,
+        ),
+        reverse=True,
+    )
+    return result[:50]
+
+
+def _normalize_video(info: dict, url: str, platform: str) -> tuple[dict, dict]:
+    formats = _video_formats(info)
+    if not formats:
+        raise RuntimeError("没有提取到可用的视频轨道。")
+    best_preview = next((f for f in (info.get("formats") or [])
+                         if f.get("url") and f.get("vcodec") not in (None, "none")
+                         and f.get("acodec") not in (None, "none")), None)
+    if best_preview is None:
+        best_preview = next((f for f in (info.get("formats") or [])
+                             if f.get("url") and f.get("vcodec") not in (None, "none")), None)
+    thumb = info.get("thumbnail")
+    item = {
+        "index": 0,
+        "media_type": "video",
+        "title": info.get("title") or "视频",
+        "thumbnail": thumb,
+        "preview_url": best_preview.get("url") if best_preview else None,
+        "download_id": "best",
+    }
+    payload = {
+        "platform": platform,
+        "type": "video",
+        "title": info.get("title") or "公开视频",
+        "uploader": info.get("uploader") or "",
+        "duration": info.get("duration"),
+        "thumbnail": thumb,
+        "formats": formats,
+        "items": [item],
+        "source_note": "默认优先最高可用画质；分离的视频和音频轨道会通过 FFmpeg 合并。",
+    }
+    private = {"kind": "yt-dlp", "source_url": url}
+    return payload, private
+
+
+def _gallery_urls(url: str) -> list[str]:
+    # gallery-dl is purpose-built for image galleries; -G resolves intermediary URLs.
+    proc = subprocess.run(
+        [sys.executable, "-m", "gallery_dl", "--quiet", "-G", url],
+        capture_output=True, text=True, timeout=28, check=False,
+    )
+    if proc.returncode not in (0, 1):
+        raise RuntimeError((proc.stderr or "gallery-dl 没有提取到图集。")[-400:])
+    values = []
+    for line in (proc.stdout or "").splitlines():
+        value = line.strip()
+        if value.startswith(("http://", "https://")) and value not in values:
+            values.append(value)
+        if len(values) >= 80:
+            break
+    if not values:
+        raise RuntimeError("gallery-dl 没有返回图片资源。")
+    return values
+
+
+def _gallery_payload(url: str, urls: list[str], platform: str) -> tuple[dict, dict]:
+    items = []
+    for i, media_url in enumerate(urls):
+        path = urlparse(media_url).path.lower()
+        kind = "animation" if path.endswith((".gif", ".apng")) else "image"
+        items.append({
+            "index": i,
+            "media_type": kind,
+            "title": f"{'动图' if kind == 'animation' else '图片'} {i + 1}",
+            "thumbnail": media_url,
+            "preview_url": media_url,
+            "download_id": f"gallery_{i}",
+        })
+    return ({
+        "platform": platform,
+        "type": "gallery",
+        "title": "图片合集",
+        "uploader": "",
+        "thumbnail": urls[0],
+        "formats": [],
+        "items": items,
+        "source_note": "图片及动图按平台返回的原始资源格式保存。",
+    }, {"kind": "gallery-dl", "urls": urls})
+
+
+def _parse_info(url: str):
+    with yt_dlp.YoutubeDL(ydl_options()) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if not info:
+        raise RuntimeError("提取器没有返回媒体信息。")
+    if info.get("_type") == "playlist" or info.get("entries"):
+        entries = [x for x in (info.get("entries") or []) if x]
+        video_entries = [x for x in entries if x.get("formats") or x.get("url")]
+        if len(video_entries) > 1:
+            # Keep the source URL for per-entry download, and present each result in source order.
+            items = []
+            for i, entry in enumerate(video_entries[:80]):
+                fmts = _video_formats(entry)
+                if not fmts:
+                    continue
+                preview = next((f for f in entry.get("formats", [])
+                                if f.get("url") and f.get("vcodec") not in (None, "none")), None)
+                items.append({
+                    "index": i, "media_type": "video",
+                    "title": entry.get("title") or f"视频 {i+1}",
+                    "thumbnail": entry.get("thumbnail"),
+                    "preview_url": preview.get("url") if preview else None,
+                    "download_id": f"entry_{i}",
+                })
+            payload = {
+                "platform": "yt-dlp", "type": "playlist",
+                "title": info.get("title") or "媒体合集",
+                "uploader": info.get("uploader") or "",
+                "thumbnail": items[0]["thumbnail"] if items else None,
+                "formats": [], "items": items,
+                "source_note": "合集内容按照原始顺序排列，可左右滑动逐项查看。",
+            }
+            return payload, {"kind": "yt-dlp-playlist", "source_url": url}
+    return _normalize_video(info, url, "douyin" if is_douyin(url) else "yt-dlp")
+
+
+def _download_yt_dlp(url: str, format_id: str, output_dir: Path, entry_index: int | None = None) -> Path:
+    # Inspect the selected format so audio-only IDs can never be used as the video.
+    with yt_dlp.YoutubeDL(ydl_options()) as ydl:
+        info = ydl.extract_info(url, download=False)
+    entries = [x for x in (info.get("entries") or []) if x] if info.get("entries") else []
+    if entry_index is not None:
+        if entry_index < 0 or entry_index >= len(entries):
+            raise RuntimeError("合集项目编号无效。")
+        selected_info = entries[entry_index]
+    else:
+        selected_info = info
+    formats = selected_info.get("formats") or []
+    has_video = any(f.get("vcodec") not in (None, "none") for f in formats)
+    if not has_video:
+        raise RuntimeError("提取结果没有视频轨道，已拒绝生成只有声音的文件。")
+
+    selector = "bestvideo*+bestaudio/best"
+    if format_id and format_id != "best":
+        selected = next((f for f in formats if str(f.get("format_id")) == str(format_id)), None)
+        if selected and selected.get("vcodec") not in (None, "none"):
+            if selected.get("acodec") in (None, "none"):
+                selector = f"{format_id}+bestaudio/best"
+            else:
+                selector = f"{format_id}/bestvideo*+bestaudio/best"
+    outtmpl = str(output_dir / "%(title).90B [%(id)s].%(ext)s")
+    opts = ydl_options(download=True)
+    opts.update({
+        "outtmpl": outtmpl,
+        "format": selector,
+        "merge_output_format": "mp4",
+        "postprocessor_args": {"merger": ["-movflags", "+faststart"]},
+        "overwrites": True,
+        "ignoreerrors": False,
+    })
+    if entry_index is not None:
+        opts["playlist_items"] = str(entry_index + 1)
+        opts["noplaylist"] = False
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        code = ydl.download([url])
+    if code not in (None, 0):
+        raise RuntimeError("媒体下载器返回失败状态。")
+    files = [p for p in output_dir.iterdir() if p.is_file()
+             and p.suffix.lower() in {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
+             and p.stat().st_size > 0]
+    if not files:
+        raise RuntimeError("下载后没有找到有效的视频文件。")
+    target = max(files, key=lambda p: p.stat().st_size)
+    streams = _probe_streams(target)
+    if "video" not in streams:
+        target.unlink(missing_ok=True)
+        raise RuntimeError("下载结果缺少视频轨道，已拦截错误文件。")
+    if any(f.get("acodec") not in (None, "none") for f in formats) or any(
+        f.get("vcodec") in (None, "none") for f in formats
+    ):
+        if "audio" not in streams:
+            target.unlink(missing_ok=True)
+            raise RuntimeError("音视频合并未成功，已拦截不完整文件。")
+    return target
+
+
+def _probe_streams(path: Path) -> set[str]:
+    proc = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+         "-of", "json", str(path)],
+        capture_output=True, text=True, timeout=15, check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError("无法验证下载文件的音视频轨道。")
+    try:
+        return {x.get("codec_type") for x in json.loads(proc.stdout).get("streams", [])}
+    except Exception as exc:
+        raise RuntimeError("下载文件的媒体信息无法读取。") from exc
+
+
+def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, str, str]:
+    headers = {"User-Agent": UA}
+    if referer:
+        headers["Referer"] = referer
+    response = requests.get(url, headers=headers, timeout=(8, 35), stream=True)
+    response.raise_for_status()
+    ctype = response.headers.get("content-type", "application/octet-stream").split(";")[0].lower()
+    suffix = Path(urlparse(url).path).suffix.lower()
+    if suffix not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".apng"}:
+        suffix = {
+            "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+            "image/gif": ".gif", "image/avif": ".avif",
+        }.get(ctype, ".bin")
+    output = target.with_suffix(suffix)
+    with output.open("wb") as f:
+        for chunk in response.iter_content(1024 * 256):
+            if chunk:
+                f.write(chunk)
+    if output.stat().st_size == 0:
+        raise RuntimeError("图片文件为空。")
+    return output, output.name, ctype
+
+
+def _download_gallery_zip(urls: list[str], output_dir: Path, referer: str = "") -> Path:
+    if not urls:
+        raise RuntimeError("没有可打包的媒体项目。")
+    results: list[tuple[int, Path]] = []
+    with ThreadPoolExecutor(max_workers=min(5, len(urls))) as pool:
+        futures = {
+            pool.submit(_download_image, media_url, output_dir / f"media_{i+1:03d}", referer): i
+            for i, media_url in enumerate(urls)
+        }
+        for future, index in [(f, futures[f]) for f in futures]:
+            path, _, _ = future.result()
+            results.append((index, path))
+    zip_path = output_dir / "媒体合集.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for _, path in sorted(results):
+            archive.write(path, path.name)
+    return zip_path
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(ROOT / "static" / "index.html")
+
+
 @app.get("/health")
-def health(): return {"ok":True,"version":"3.0.0"}
+def health():
+    return {"ok": True, "version": "4.0.0"}
+
 
 @app.post("/api/parse")
-def parse(body:LinkIn):
-    url=checked_url(body.url)
+def parse(body: LinkIn):
+    url = checked_url(body.url)
+    cached = cache_get(url)
+    if cached:
+        return cached[0]
     try:
-        if is_douyin(url): return parse_douyin(url)
-        with yt_dlp.YoutubeDL({"quiet":True,"no_warnings":True,"noplaylist":True,"skip_download":True,"socket_timeout":25,"retries":1,"extractor_retries":1}) as ydl:
-            info=ydl.extract_info(url,download=False)
-        if not info: raise RuntimeError("没有获取到媒体信息")
-        formats=[]
-        for f in info.get("formats") or []:
-            if not f.get("url") or f.get("vcodec") in (None,"none"): continue
-            formats.append({"format_id":str(f.get("format_id","")),"height":f.get("height"),"width":f.get("width"),
-                "fps":f.get("fps"),"ext":f.get("ext") or "mp4","filesize":f.get("filesize") or f.get("filesize_approx"),
-                "has_audio":f.get("acodec") not in (None,"none"),"note":f.get("format_note") or ""})
-        formats.sort(key=lambda x:((x["height"] or 0),bool(x["has_audio"]),x["filesize"] or 0),reverse=True)
-        return {"platform":"yt-dlp","type":"video","title":info.get("title") or "公开视频","duration":info.get("duration"),
-            "thumbnail":info.get("thumbnail"),"uploader":info.get("uploader"),"formats":formats[:40],"items":[],
-            "source_note":"平台当前提供的媒体版本，不保证是上传前原始母版。"}
-    except HTTPException: raise
+        platform = "douyin" if is_douyin(url) else "yt-dlp"
+        try:
+            payload, private = _parse_info(url)
+            payload["platform"] = platform
+        except Exception as ydl_error:
+            if is_douyin(url):
+                payload, private = parse_douyin_browser(url)
+            else:
+                try:
+                    urls = _gallery_urls(url)
+                    payload, private = _gallery_payload(url, urls, platform)
+                except Exception:
+                    raise ydl_error
+        if not payload.get("items"):
+            raise RuntimeError("没有提取到可展示的媒体项目。")
+        cache_put(url, payload, private)
+        return payload
+    except HTTPException:
+        raise
     except Exception as exc:
-        msg=str(exc)[:220]
-        if is_douyin(url): raise HTTPException(422,"抖音解析失败："+msg)
-        raise HTTPException(422,"暂时无法解析。内容可能需要登录、付费权限，或平台当前不支持。")
+        detail = str(exc).strip()[:260] or "暂时无法识别该内容。"
+        raise HTTPException(422, detail)
+
 
 @app.post("/api/download")
-def download(body:LinkIn,format_id:str=Query(default="best",max_length=80)):
-    url=checked_url(body.url);tmp=Path(tempfile.mkdtemp(prefix="zhmedia-"))
+def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)):
+    url = checked_url(body.url)
+    tmp = Path(tempfile.mkdtemp(prefix="zhmedia-"))
     try:
-        if is_douyin(url):
-            target,filename,media_type=download_douyin(url,format_id,str(tmp))
+        cached = cache_get(url)
+        private = cached[1] if cached else {}
+        kind = private.get("kind")
+        if format_id.startswith("gallery_") or format_id.startswith("image_"):
+            urls = private.get("urls") or private.get("image_urls") or []
+            try:
+                index = int(format_id.split("_", 1)[1])
+            except ValueError:
+                raise RuntimeError("媒体项目编号无效。")
+            if index >= len(urls):
+                raise RuntimeError("媒体项目已过期，请重新解析。")
+            path, filename, mime = _download_image(
+                urls[index], tmp / "media_item",
+                "https://www.douyin.com/" if is_douyin(url) else url,
+            )
+        elif format_id == "all_images":
+            urls = private.get("urls") or private.get("image_urls") or []
+            path = _download_gallery_zip(urls, tmp, "https://www.douyin.com/" if is_douyin(url) else url)
+            filename, mime = "媒体合集.zip", "application/zip"
+        elif format_id.startswith("entry_"):
+            index = int(format_id.split("_", 1)[1])
+            path = _download_yt_dlp(url, "best", tmp, entry_index=index)
+            filename, mime = path.name, "video/mp4"
+        elif format_id.startswith("slide_") or kind == "douyin-browser":
+            # The browser adapter may expose a separate video URL for a slide.
+            items = private.get("items") or []
+            index = int(format_id.split("_", 1)[1]) if format_id.startswith("slide_") else 0
+            item = next((x for x in items if x.get("index") == index), None)
+            variants = (item or {}).get("formats") or private.get("formats") or []
+            if not variants or not variants[0].get("url"):
+                raise RuntimeError("没有找到该项目的视频资源。")
+            r = requests.get(variants[0]["url"], headers={"User-Agent": UA, "Referer": "https://www.douyin.com/"},
+                             timeout=(10, 120))
+            r.raise_for_status()
+            raw = tmp / "slide_media.mp4"
+            raw.write_bytes(r.content)
+            if "video" not in _probe_streams(raw):
+                raw.unlink(missing_ok=True)
+                raise RuntimeError("平台返回的资源没有视频画面，不能作为视频交付。")
+            path, filename, mime = raw, f"视频_{index+1}.mp4", "video/mp4"
         else:
-            fmt=format_id if re.fullmatch(r"[A-Za-z0-9_+./-]{1,80}",format_id) else "best"
-            yfmt=(fmt+"+bestaudio/best") if fmt!="best" else "best"
-            opts={"quiet":True,"no_warnings":True,"noplaylist":True,"outtmpl":str(tmp/"%(title).100B [%(id)s].%(ext)s"),
-                "format":yfmt,"merge_output_format":"mp4","socket_timeout":45,"retries":2,"overwrites":True}
-            with yt_dlp.YoutubeDL(opts) as ydl: ydl.download([url])
-            found=[p for p in tmp.iterdir() if p.is_file() and p.stat().st_size>0]
-            if not found: raise RuntimeError("下载结果为空")
-            target=max(found,key=lambda p:p.stat().st_size);filename=target.name;media_type="application/octet-stream"
-        return FileResponse(target,filename=filename,media_type=media_type,background=BackgroundTask(shutil.rmtree,tmp,ignore_errors=True))
+            path = _download_yt_dlp(url, format_id, tmp)
+            filename, mime = path.name, "video/mp4"
+        return FileResponse(
+            path, filename=filename, media_type=mime,
+            background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True),
+        )
     except HTTPException:
-        shutil.rmtree(tmp,ignore_errors=True);raise
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
     except Exception as exc:
-        shutil.rmtree(tmp,ignore_errors=True)
-        raise HTTPException(422,"下载失败："+str(exc)[:220])
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise HTTPException(422, "下载失败：" + (str(exc).strip()[:240] or "请重新解析后再试。"))
 
-app.mount("/static",StaticFiles(directory=ROOT/"static"),name="static")
+
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
