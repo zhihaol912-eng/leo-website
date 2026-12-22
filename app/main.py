@@ -516,7 +516,7 @@ def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: 
             download_id = item_id + "_0" if item_id.startswith("slide_") and item.get("media_type") == "video" else item_id
             path, filename, _mime = _download_one(download_id, url, private, tmp)
             safe = "".join("_" if ch in ("/" + chr(92) + ':*?"<>|') else ch for ch in Path(filename).name).strip(" .")
-            archive.write(path, arcname=str(number).zfill(2) + "_" + (safe or ("media_" + str(number)))
+            archive.write(path, arcname=str(number).zfill(2) + "_" + (safe or ("media_" + str(number))))
     return zip_path
 
 
