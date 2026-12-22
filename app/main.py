@@ -37,7 +37,7 @@ def health(): return {"ok":True,"version":"2.0.0"}
 def parse(body:LinkIn):
     url=checked_url(body.url)
     parsed=urlparse(url)
-    if re.search(r"/(note|gallery)/\\d+", parsed.path):
+    if any(part in ("note","gallery") for part in parsed.path.split("/")):
         raise HTTPException(422,"已识别为抖音图文笔记（不是普通视频）。当前版本的视频提取器不支持该图文类型，因此不会伪装成视频下载。图文图片下载模块仍需接入并完成实测。")
     try:
         with yt_dlp.YoutubeDL({"quiet":True,"no_warnings":True,"noplaylist":True,"skip_download":True,"socket_timeout":20,"retries":1,"extractor_retries":1}) as ydl: info=ydl.extract_info(url,download=False)
@@ -53,7 +53,7 @@ def parse(body:LinkIn):
 def download(body:LinkIn,format_id:str="best"):
     url=checked_url(body.url)
     parsed=urlparse(url)
-    if re.search(r"/(note|gallery)/\\d+", parsed.path):
+    if any(part in ("note","gallery") for part in parsed.path.split("/")):
         raise HTTPException(422,"这是抖音图文笔记，不是视频。当前图片笔记下载模块尚未接入，暂不能下载该内容。")
     tmp=Path(tempfile.mkdtemp(prefix="zhmedia-"))
     fmt=format_id if re.fullmatch(r"[A-Za-z0-9_+./-]{1,80}",format_id) else "best"
