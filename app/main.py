@@ -36,6 +36,9 @@ def health(): return {"ok":True,"version":"2.0.0"}
 @app.post("/api/parse")
 def parse(body:LinkIn):
     url=checked_url(body.url)
+    parsed=urlparse(url)
+    if re.search(r"/(note|gallery)/\\d+", parsed.path):
+        raise HTTPException(422,"已识别为抖音图文笔记（不是普通视频）。当前版本的视频提取器不支持该图文类型，因此不会伪装成视频下载。图文图片下载模块仍需接入并完成实测。")
     try:
         with yt_dlp.YoutubeDL({"quiet":True,"no_warnings":True,"noplaylist":True,"skip_download":True,"socket_timeout":20,"retries":1,"extractor_retries":1}) as ydl: info=ydl.extract_info(url,download=False)
     except Exception: raise HTTPException(422,"暂时无法解析该链接。请确认内容公开可访问；需要登录、会员、付费或特殊权限的内容不支持。")
@@ -48,7 +51,11 @@ def parse(body:LinkIn):
     return {"title":info.get("title") or "公开视频","duration":info.get("duration"),"thumbnail":info.get("thumbnail"),"uploader":info.get("uploader"),"formats":fs[:30],"source_note":"显示平台当前可提供的媒体版本；不代表上传前原始母版。"}
 @app.post("/api/download")
 def download(body:LinkIn,format_id:str="best"):
-    url=checked_url(body.url); tmp=Path(tempfile.mkdtemp(prefix="zhmedia-"))
+    url=checked_url(body.url)
+    parsed=urlparse(url)
+    if re.search(r"/(note|gallery)/\\d+", parsed.path):
+        raise HTTPException(422,"这是抖音图文笔记，不是视频。当前图片笔记下载模块尚未接入，暂不能下载该内容。")
+    tmp=Path(tempfile.mkdtemp(prefix="zhmedia-"))
     fmt=format_id if re.fullmatch(r"[A-Za-z0-9_+./-]{1,80}",format_id) else "best"
     opts={"quiet":True,"no_warnings":True,"noplaylist":True,"outtmpl":str(tmp/"%(title).100B [%(id)s].%(ext)s"),"format":fmt,"merge_output_format":"mp4","socket_timeout":30,"retries":2,"overwrites":True}
     try:
