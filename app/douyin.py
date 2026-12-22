@@ -20,7 +20,7 @@ async () => {
     if (!video) return [];
     const list = video.bitRateList || video.bit_rate || [];
     const out = list.map(f => ({
-      url: f.playApi || f.playAddr?.[0]?.url || f.play_addr?.url_list?.[0] || "",
+      url: f.playAddr?.[0]?.url || f.play_addr?.url_list?.[0] || f.playApi || "",
       height: f.height || f.play_addr?.height || 0,
       width: f.width || f.play_addr?.width || 0,
       bitrate: f.bitRate || f.bit_rate || 0,
@@ -28,7 +28,7 @@ async () => {
       codec: f.codecType || f.codec_type || ""
     })).filter(f => f.url);
     if (!out.length) {
-      const url = video.playApi || video.playAddr?.[0]?.url || video.play_addr?.url_list?.[0] || "";
+      const url = video.playAddr?.[0]?.url || video.play_addr?.url_list?.[0] || video.playApi || "";
       if (url) out.push({url,height:video.height||0,width:video.width||0,bitrate:0,quality:"",codec:""});
     }
     const seen = new Set();
