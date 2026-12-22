@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0b0b0d">
 <title>ZH Media Downloader</title>
 <style>
 :root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#171717;background:#f7f7f7}
@@ -55,6 +55,37 @@ button:disabled{opacity:.5;cursor:wait}
 @media(min-width:700px){main{margin-top:54px}.panel{padding:30px}.inputbox{padding:24px}.slide{min-height:360px}.thumb{flex-basis:86px;width:86px;height:68px}}
 @media(max-width:560px){main{width:calc(100% - 18px);margin:14px auto 36px}.panel{padding:15px;border-radius:22px}.inputbox{padding:15px;border-radius:17px}.inputbox label{font-size:16px}.result-head h2{font-size:21px}.slide{min-height:225px}.actions{flex-direction:column}.arrow{width:36px;height:36px;font-size:21px}.arrow.left{left:7px}.arrow.right{right:7px}}
 </style>
+<style>
+:root{color:#ededf0;background:#0a0a0c}
+body{color:#ededf0;background:radial-gradient(ellipse at 50% -20%,#202126 0%,#0b0b0d 55%,#080809 100%)}
+.panel{background:#111216;border-color:#292a30;box-shadow:0 18px 60px #0008}
+.sub,.meta{color:#a3a4ad}
+.inputbox,.download-panel{background:#191a20}
+.inputbox label,.download-title{color:#f2f2f4}
+textarea{background:#0d0e12;color:#f1f1f3;box-shadow:inset 0 0 0 1px #30313a}
+textarea::placeholder{color:#777985}
+.primary,.action{background:#f1f1f2;color:#111116}
+.primary:hover,.action:hover{background:#fff}
+.helper,.note{color:#888b96}
+.status{background:#202127;color:#e2e2e6}
+.count{background:#25272e;color:#e4e4ea}
+.carousel{background:#050506;box-shadow:0 10px 34px #0008}
+.arrow{background:#e6e6e8;color:#111}
+.thumb{background:#202127}
+.thumb.active{border-color:#f1f1f3}
+.download-panel{border:1px solid #2a2b32}
+.quality{background:#0d0e12;color:#f2f2f4;border-color:#373943}
+.action.secondary{background:#202127;color:#f1f1f3;border-color:#373943}
+.selection-tools{display:flex;align-items:center;gap:9px;margin:14px 2px 0;color:#aeb0ba;font-size:13px}
+.mini-action{border:1px solid #393b45;border-radius:999px;padding:8px 12px;background:#202127;color:#eee;font-weight:600}
+.mini-action.primary-mini{background:#e9e9ec;color:#111;border-color:#e9e9ec}
+.mini-action:disabled{opacity:.35}
+.thumb-wrap{position:relative;flex:0 0 auto}
+.thumb-wrap .thumb{display:block}
+.pick-item{position:absolute;top:5px;left:5px;z-index:5;display:grid;place-items:center;width:23px;height:23px;border-radius:7px;background:#070708bb;backdrop-filter:blur(8px);cursor:pointer}
+.pick-item input{width:16px;height:16px;accent-color:#fff;margin:0}
+@media(max-width:560px){.selection-tools{flex-wrap:wrap}.selection-tools #selectedCount{flex:1 0 100%}.mini-action{flex:1}}
+</style>
 </head>
 <body>
 <main>
@@ -81,6 +112,7 @@ button:disabled{opacity:.5;cursor:wait}
         <button id="nextBtn" class="arrow right" aria-label="下一个媒体">›</button>
       </div>
       <div class="carousel-meta"><span id="currentLabel">1 / 1</span><span>左右滑动浏览全部内容</span></div>
+      <div class="selection-tools"><span id="selectedCount">已选 0 项</span><button id="selectAll" class="mini-action" type="button">全选</button><button id="downloadSelected" class="mini-action primary-mini" type="button" disabled>打包下载已选</button></div>
       <div id="thumbs" class="thumbs"></div>
       <div class="download-panel">
         <div class="download-row">
@@ -99,7 +131,7 @@ button:disabled{opacity:.5;cursor:wait}
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const state = {url:"",data:null,items:[],index:0,formatByItem:{}};
+const state = {url:"",data:null,items:[],index:0,formatByItem:{},selected:new Set()};
 function say(message){$("status").textContent=message;$("status").classList.add("show")}
 function hideStatus(){$("status").classList.remove("show")}
 function extractUrl(raw){
@@ -181,7 +213,7 @@ function updateActive(){
   const item=state.items[state.index];if(!item)return;
   $("currentLabel").textContent=(state.index+1)+" / "+state.items.length;
   $("prevBtn").disabled=state.index===0;$("nextBtn").disabled=state.index===state.items.length-1;
-  [...$("thumbs").children].forEach((el,i)=>el.classList.toggle("active",i===state.index));
+  [...$("thumbs").querySelectorAll(".thumb")].forEach((el,i)=>el.classList.toggle("active",i===state.index));
   renderControls();
 }
 let scrollTimer=null;
@@ -200,8 +232,9 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft")setIndex(state.index-1);
   if(e.key==="ArrowRight")setIndex(state.index+1);
 });
-async function downloadResource(downloadId){
-  const response=await fetch("/api/download?format_id="+encodeURIComponent(downloadId),{
+async function downloadResource(downloadId, selectedIds=[]){
+  const query="/api/download?format_id="+encodeURIComponent(downloadId)+(selectedIds.length?"&selected="+encodeURIComponent(selectedIds.join(",")):"");
+  const response=await fetch(query,{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:state.url})
   });
   if(!response.ok){let data={};try{data=await response.json()}catch{}throw new Error(data.detail||"下载失败");}
@@ -229,6 +262,28 @@ $("downloadCurrent").onclick=async()=>{
   catch(e){say(e.message)}
   finally{button.disabled=false}
 };
+function updateSelection(){
+  $("selectedCount").textContent="已选 "+state.selected.size+" 项";
+  $("downloadSelected").disabled=state.selected.size===0;
+  const selectable=state.items.filter(x=>x.download_id);
+  $("selectAll").textContent=selectable.length&&state.selected.size===selectable.length?"取消全选":"全选";
+  [...$("thumbs").querySelectorAll(".pick-item input")].forEach((check,i)=>{
+    const item=state.items[i];check.checked=!!item?.download_id&&state.selected.has(item.download_id);
+  });
+}
+$("selectAll").onclick=()=>{
+  const selectable=state.items.filter(x=>x.download_id);
+  if(selectable.length&&state.selected.size===selectable.length)state.selected.clear();
+  else selectable.forEach(x=>state.selected.add(x.download_id));
+  updateSelection();
+};
+$("downloadSelected").onclick=async()=>{
+  const button=$("downloadSelected");if(!state.selected.size)return;
+  button.disabled=true;say("正在打包所选媒体，请勿关闭页面…");
+  try{await downloadResource("bundle",[...state.selected]);say("所选媒体打包完成，已交给浏览器保存。")}
+  catch(e){say(e.message)}
+  finally{updateSelection()}
+};
 $("downloadAll").onclick=async()=>{
   const button=$("downloadAll");button.disabled=true;say("正在打包图片和动图…");
   try{await downloadResource("all_images");say("媒体合集已开始下载。")}
@@ -236,22 +291,28 @@ $("downloadAll").onclick=async()=>{
   finally{button.disabled=false}
 };
 function showResults(data){
-  state.data=data;state.items=normalizeItems(data);state.index=0;state.formatByItem={};
+  state.data=data;state.items=normalizeItems(data);state.index=0;state.formatByItem={};state.selected=new Set();
   if(!state.items.length)throw new Error("解析成功，但没有可展示的媒体资源。");
   $("carousel").replaceChildren();$("thumbs").replaceChildren();
   state.items.forEach((item,index)=>{
     $("carousel").append(createSlide(item,index));
+    const wrap=document.createElement("div");wrap.className="thumb-wrap";
     const button=document.createElement("button");button.className="thumb";button.type="button";button.title="查看第 "+(index+1)+" 项";
     if(item.thumbnail){const img=document.createElement("img");img.src=item.thumbnail;img.alt="";button.append(img)}
     else{button.textContent=mediaKind(item)}
     const label=document.createElement("span");label.textContent=mediaKind(item);button.append(label);
-    button.onclick=()=>setIndex(index);$("thumbs").append(button);
+    button.onclick=()=>setIndex(index);
+    const pick=document.createElement("label");pick.className="pick-item";pick.title="选择此媒体加入批量下载";
+    const check=document.createElement("input");check.type="checkbox";check.checked=false;check.disabled=!item.download_id;
+    check.onchange=()=>{if(check.checked)state.selected.add(item.download_id);else state.selected.delete(item.download_id);updateSelection()};
+    pick.append(check);wrap.append(button,pick);$("thumbs").append(wrap);
   });
   $("itemCount").textContent=state.items.length+" 项";
   $("meta").textContent=[data.uploader,data.duration?Math.round(data.duration)+" 秒":"",data.platform||""].filter(Boolean).join(" · ");
   $("sourceNote").textContent=data.source_note||"媒体资源以平台当前公开提供的版本为准。";
   $("result").style.display="block";
   updateActive();
+  updateSelection();
 }
 $("parseBtn").onclick=async()=>{
   const raw=$("shareText").value.trim();if(!raw)return say("请先粘贴分享内容或链接。");
