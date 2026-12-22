@@ -429,82 +429,121 @@ def parse(body: LinkIn):
         raise HTTPException(422, detail)
 
 
+def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[Path, str, str]:
+    kind = private.get("kind")
+    if format_id.startswith(("gallery_", "image_")):
+        urls = private.get("urls") or private.get("image_urls") or []
+        try:
+            index = int(format_id.split("_", 1)[1])
+        except (ValueError, IndexError):
+            raise RuntimeError("媒体项目编号无效。")
+        if index < 0 or index >= len(urls):
+            raise RuntimeError("媒体项目已过期，请重新解析。")
+        path, filename, mime = _download_image(urls[index], tmp / ("image_" + str(index + 1)),
+            "https://www.douyin.com/" if is_douyin(url) else url)
+        return path, filename, mime
+
+    if format_id.startswith("entry_"):
+        try:
+            index = int(format_id.split("_", 1)[1])
+        except (ValueError, IndexError):
+            raise RuntimeError("视频项目编号无效。")
+        if index < 0:
+            raise RuntimeError("视频项目编号无效。")
+        path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"))
+        return path, path.name, "video/mp4"
+
+    if format_id.startswith("slide_") or kind == "douyin-browser":
+        parts = format_id.split("_")
+        try:
+            index = int(parts[1]) if len(parts) > 1 else 0
+            quality_index = int(parts[2]) if len(parts) > 2 else 0
+        except ValueError:
+            raise RuntimeError("视频项目编号无效。")
+        if index < 0 or quality_index < 0:
+            raise RuntimeError("视频项目编号无效。")
+        items = private.get("items") or []
+        item = next((x for x in items if x.get("index") == index), None)
+        variants = (item or {}).get("formats") or private.get("formats") or []
+        if not variants:
+            raise RuntimeError("没有找到该项目的视频资源。")
+        chosen = variants[min(quality_index, len(variants) - 1)]
+        media_url = chosen.get("url")
+        if not media_url:
+            raise RuntimeError("所选画质没有可用地址。")
+        raw = tmp / ("douyin_video_" + str(index + 1) + ".mp4")
+        try:
+            with requests.get(media_url, headers={"User-Agent": UA, "Referer": "https://www.douyin.com/"},
+                              timeout=(10, 120), stream=True) as response:
+                response.raise_for_status()
+                with raw.open("wb") as stream:
+                    for chunk in response.iter_content(1024 * 512):
+                        if chunk:
+                            stream.write(chunk)
+            streams = _probe_streams(raw)
+            if "video" in streams and "audio" in streams:
+                return raw, "视频_" + str(index + 1) + ".mp4", "video/mp4"
+        except Exception:
+            pass
+        raw.unlink(missing_ok=True)
+        try:
+            merged = _download_yt_dlp(url, "best", tmp)
+            merged_streams = _probe_streams(merged)
+            if "video" not in merged_streams or "audio" not in merged_streams:
+                raise RuntimeError("合并结果缺少视频画面或音轨。")
+            return merged, merged.name, "video/mp4"
+        except Exception as fallback_error:
+            raise RuntimeError("平台直链不是完整音视频，备用合并也未成功；已阻止生成只有声音或缺少画面的文件。") from fallback_error
+
+    path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"))
+    return path, path.name, "video/mp4"
+
+
+def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: dict, tmp: Path) -> Path:
+    item_map = {str(item.get("download_id")): item for item in payload.get("items", []) if item.get("download_id")}
+    allowed = set(item_map)
+    if not selected_ids:
+        selected_ids = list(item_map)
+    selected_ids = list(dict.fromkeys(selected_ids))
+    if any(item_id not in allowed for item_id in selected_ids):
+        raise RuntimeError("所选媒体项目无效，请重新解析后再试。")
+    if not selected_ids:
+        raise RuntimeError("没有可打包下载的媒体项目。")
+    zip_path = tmp / "ZH_Media_Downloads.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
+        for number, item_id in enumerate(selected_ids, start=1):
+            item = item_map[item_id]
+            download_id = item_id + "_0" if item_id.startswith("slide_") and item.get("media_type") == "video" else item_id
+            path, filename, _mime = _download_one(download_id, url, private, tmp)
+            safe = "".join("_" if ch in ("/" + chr(92) + ':*?"<>|') else ch for ch in Path(filename).name).strip(" .")
+            archive.write(path, arcname=str(number).zfill(2) + "_" + (safe or ("media_" + str(number)))
+    return zip_path
+
+
 @app.post("/api/download")
-def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)):
+def download(body: LinkIn, format_id: str = Query(default="best", max_length=80),
+             selected: str = Query(default="", max_length=4096)):
     url = checked_url(body.url)
     tmp = Path(tempfile.mkdtemp(prefix="zhmedia-"))
     try:
         cached = cache_get(url)
         if not cached:
-            # Rebuild the short-lived resource map if the visitor refreshed the page or cache expired.
             parse(LinkIn(url=url))
             cached = cache_get(url)
-        private = cached[1] if cached else {}
-        kind = private.get("kind")
-        if format_id.startswith("gallery_") or format_id.startswith("image_"):
-            urls = private.get("urls") or private.get("image_urls") or []
-            try:
-                index = int(format_id.split("_", 1)[1])
-            except ValueError:
-                raise RuntimeError("媒体项目编号无效。")
-            if index >= len(urls):
-                raise RuntimeError("媒体项目已过期，请重新解析。")
-            path, filename, mime = _download_image(
-                urls[index], tmp / "media_item",
-                "https://www.douyin.com/" if is_douyin(url) else url,
-            )
-        elif format_id == "all_images":
-            urls = private.get("urls") or private.get("image_urls") or []
-            path = _download_gallery_zip(urls, tmp, "https://www.douyin.com/" if is_douyin(url) else url)
-            filename, mime = "媒体合集.zip", "application/zip"
-        elif format_id.startswith("entry_"):
-            index = int(format_id.split("_", 1)[1])
-            path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"))
-            filename, mime = path.name, "video/mp4"
-        elif format_id.startswith("slide_") or kind == "douyin-browser":
-            # Format IDs are slide_<original item index>_<quality index>.
-            items = private.get("items") or []
-            parts = format_id.split("_")
-            index = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
-            quality_index = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
-            item = next((x for x in items if x.get("index") == index), None)
-            variants = (item or {}).get("formats") or private.get("formats") or []
-            if not variants:
-                raise RuntimeError("没有找到该项目的视频资源。")
-            chosen = variants[min(quality_index, len(variants) - 1)]
-            media_url = chosen.get("url")
-            if not media_url:
-                raise RuntimeError("所选画质没有可用地址。")
-            r = requests.get(media_url, headers={"User-Agent": UA, "Referer": "https://www.douyin.com/"},
-                             timeout=(10, 120))
-            r.raise_for_status()
-            raw = tmp / "slide_media.mp4"
-            raw.write_bytes(r.content)
-            streams = _probe_streams(raw)
-            # Some platform play URLs resolve to an audio-only rendition. Never
-            # deliver that as a video: retry through yt-dlp so it can select and
-            # merge the best video + audio streams with FFmpeg.
-            if "video" not in streams or "audio" not in streams:
-                raw.unlink(missing_ok=True)
-                try:
-                    merged = _download_yt_dlp(url, "best", tmp)
-                    merged_streams = _probe_streams(merged)
-                    if "video" not in merged_streams or "audio" not in merged_streams:
-                        raise RuntimeError("合并结果缺少视频画面或音轨。")
-                    path, filename, mime = merged, merged.name, "video/mp4"
-                except Exception as fallback_error:
-                    raise RuntimeError(
-                        "平台直链未提供完整音视频，备用合并也未成功；已阻止下载只有声音或缺少音轨的文件。"
-                    ) from fallback_error
-            else:
-                path, filename, mime = raw, f"视频_{index+1}.mp4", "video/mp4"
+        if not cached:
+            raise RuntimeError("解析缓存已失效，请重新解析。")
+        payload, private = cached
+        if format_id in ("bundle", "all_images"):
+            selected_ids = [x for x in selected.split(",") if x] if selected else []
+            if format_id == "all_images" and not selected_ids:
+                selected_ids = [item.get("download_id") for item in payload.get("items", [])
+                                if item.get("media_type") in ("image", "animation") and item.get("download_id")]
+            path = _bundle_download(selected_ids, payload, url, private, tmp)
+            filename, mime = "ZH_Media_Downloads.zip", "application/zip"
         else:
-            path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"))
-            filename, mime = path.name, "video/mp4"
-        return FileResponse(
-            path, filename=filename, media_type=mime,
-            background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True),
-        )
+            path, filename, mime = _download_one(format_id, url, private, tmp)
+        return FileResponse(path, filename=filename, media_type=mime,
+                            background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True))
     except HTTPException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
