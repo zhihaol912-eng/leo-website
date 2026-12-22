@@ -29,7 +29,7 @@ from app.douyin import parse_douyin_browser
 ROOT = Path(__file__).resolve().parent
 app = FastAPI(title="ZH Media Downloader", version="4.0.0")
 CACHE_TTL = 300
-CACHE_MAX = 128
+CACHE_MAX = 32
 _CACHE: dict[str, tuple[float, dict, dict]] = {}
 _CACHE_LOCK = threading.RLock()
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -177,7 +177,7 @@ def _normalize_video(info: dict, url: str, platform: str) -> tuple[dict, dict]:
         "items": [item],
         "source_note": "默认优先最高可用画质；分离的视频和音频轨道会通过 FFmpeg 合并。",
     }
-    private = {"kind": "yt-dlp", "source_url": url}
+    private = {"kind": "yt-dlp", "source_url": url, "info": info}
     return payload, private
 
 
@@ -258,14 +258,23 @@ def _parse_info(url: str):
                 "formats": [], "items": items,
                 "source_note": "合集内容按照原始顺序排列，可左右滑动逐项查看。",
             }
-            return payload, {"kind": "yt-dlp-playlist", "source_url": url}
+            return payload, {"kind": "yt-dlp-playlist", "source_url": url, "info": info}
     return _normalize_video(info, url, "douyin" if is_douyin(url) else "yt-dlp")
 
 
-def _download_yt_dlp(url: str, format_id: str, output_dir: Path, entry_index: int | None = None) -> Path:
-    # Inspect the selected format so audio-only IDs can never be used as the video.
-    with yt_dlp.YoutubeDL(ydl_options()) as ydl:
-        info = ydl.extract_info(url, download=False)
+def _download_yt_dlp(
+    url: str,
+    format_id: str,
+    output_dir: Path,
+    entry_index: int | None = None,
+    info_cache: dict | None = None,
+) -> Path:
+    # Reuse the just-parsed extractor result so download does not re-resolve a slow page.
+    if info_cache is not None:
+        info = info_cache
+    else:
+        with yt_dlp.YoutubeDL(ydl_options()) as ydl:
+            info = ydl.extract_info(url, download=False)
     entries = [x for x in (info.get("entries") or []) if x] if info.get("entries") else []
     if entry_index is not None:
         if entry_index < 0 or entry_index >= len(entries):
@@ -296,11 +305,11 @@ def _download_yt_dlp(url: str, format_id: str, output_dir: Path, entry_index: in
         "overwrites": True,
         "ignoreerrors": False,
     })
-    if entry_index is not None:
-        opts["playlist_items"] = str(entry_index + 1)
-        opts["noplaylist"] = False
     with yt_dlp.YoutubeDL(opts) as ydl:
-        code = ydl.download([url])
+        if info_cache is not None:
+            ydl.process_ie_result(selected_info, download=True)
+        else:
+            code = ydl.download([url])
     if code not in (None, 0):
         raise RuntimeError("媒体下载器返回失败状态。")
     files = [p for p in output_dir.iterdir() if p.is_file()
@@ -449,7 +458,7 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
             filename, mime = "媒体合集.zip", "application/zip"
         elif format_id.startswith("entry_"):
             index = int(format_id.split("_", 1)[1])
-            path = _download_yt_dlp(url, "best", tmp, entry_index=index)
+            path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"))
             filename, mime = path.name, "video/mp4"
         elif format_id.startswith("slide_") or kind == "douyin-browser":
             # Format IDs are slide_<original item index>_<quality index>.
@@ -475,7 +484,7 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
                 raise RuntimeError("平台返回的资源没有视频画面，已拒绝交付错误文件。")
             path, filename, mime = raw, f"视频_{index+1}.mp4", "video/mp4"
         else:
-            path = _download_yt_dlp(url, format_id, tmp)
+            path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"))
             filename, mime = path.name, "video/mp4"
         return FileResponse(
             path, filename=filename, media_type=mime,
