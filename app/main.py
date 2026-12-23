@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.douyin import parse_douyin_browser
+from app.douyin_engine import parse_douyin_mature
 
 ROOT = Path(__file__).resolve().parent
 app = FastAPI(title="ZH Media Downloader", version="4.0.0")
@@ -407,16 +408,21 @@ def parse(body: LinkIn):
     try:
         platform = "douyin" if is_douyin(url) else "yt-dlp"
         if is_douyin(url):
-            # Public Douyin share pages are often slower through generic extractors.
-            # Prefer the page's public detail data; fall back to yt-dlp when that fails.
+            # Use the maintained Douyin-specific API/client first. It resolves v.douyin.com,
+            # classifies /note/ and /gallery/ as gallery, tries aid=6383 then aid=1128,
+            # and applies the upstream watermark-free/highest-quality media ranking.
             try:
-                payload, private = parse_douyin_browser(url)
-            except Exception as browser_error:
+                payload, private = parse_douyin_mature(url)
+            except Exception as mature_error:
+                # Browser fallback is deliberately secondary; generic yt-dlp does not
+                # understand every Douyin note/gallery URL.
                 try:
-                    payload, private = _parse_info(url)
-                except Exception as ydl_error:
-                    raise RuntimeError("抖音页面解析失败：" + str(browser_error)[:120] +
-                                       "；备用提取也未成功：" + str(ydl_error)[:120]) from ydl_error
+                    payload, private = parse_douyin_browser(url)
+                except Exception as browser_error:
+                    raise RuntimeError(
+                        "抖音专用解析失败：" + str(mature_error)[:140] +
+                        "；浏览器备用解析也失败：" + str(browser_error)[:140]
+                    ) from browser_error
             payload["platform"] = "douyin"
         else:
             try:
@@ -463,7 +469,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
         path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"))
         return path, path.name, "video/mp4"
 
-    if format_id.startswith("slide_") or kind == "douyin-browser":
+    if format_id.startswith("slide_") or kind in ("douyin-browser", "douyin-api"):
         parts = format_id.split("_")
         try:
             index = int(parts[1]) if len(parts) > 1 else 0
@@ -483,7 +489,9 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
             raise RuntimeError("所选画质没有可用地址。")
         raw = tmp / ("douyin_video_" + str(index + 1) + ".mp4")
         try:
-            with requests.get(media_url, headers={"User-Agent": UA, "Referer": "https://www.douyin.com/"},
+            media_headers = chosen.get("headers") or {}
+            with requests.get(media_url, headers={**{"User-Agent": UA, "Referer": "https://www.douyin.com/"},
+                                                   **media_headers},
                               timeout=(10, 120), stream=True) as response:
                 response.raise_for_status()
                 with raw.open("wb") as stream:
