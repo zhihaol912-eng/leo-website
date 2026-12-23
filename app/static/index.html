@@ -244,7 +244,7 @@ async function downloadResource(downloadId, selectedIds=[]){
   const utf=disposition.match(/filename\*=UTF-8''([^;]+)/i);
   const plain=disposition.match(/filename="?([^";]+)"?/i);
   try{filename=utf?decodeURIComponent(utf[1]):(plain?plain[1]:"")}catch{}
-  const fallback=(state.data?.title||"media").replace(/[\\/:*?"<>|]/g,"_").slice(0,80);
+  const fallback=(state.data?.title||"media").replace(/[\\\/ :*?"<>|]/g,"_").replace(/ /g,"_").slice(0,80);
   const anchor=document.createElement("a");anchor.href=objectUrl;anchor.download=filename||fallback;
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
 }
