@@ -1,0 +1,229 @@
+"""Douyin resolver adapter built on the mature jiji262/douyin-downloader engine.
+
+The upstream project is MIT-licensed. Keep upstream attribution in requirements and
+this module. Public posts only: no private/paid/DRM/access-control bypass.
+"""
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+from urllib.parse import urlparse
+
+from config import ConfigLoader
+from core.api_client import DouyinAPIClient
+from core.downloader_base import BaseDownloader
+from core.url_parser import URLParser
+from utils.validators import is_short_url, normalize_short_url
+
+
+def _extractor(api_client: DouyinAPIClient):
+    # Reuse the upstream media URL ranking, no-watermark selection and signed-play
+    # fallback without constructing its full filesystem/queue/transcription stack.
+    instance = object.__new__(BaseDownloader)
+    instance.api_client = api_client
+    instance.config = SimpleNamespace(get=lambda key, default=None: {
+        "video_quality": "highest"
+    }.get(key, default))
+    return instance
+
+
+def _video_formats(extractor, video: dict, aweme: dict) -> list[dict]:
+    if not isinstance(video, dict):
+        return []
+    formats: list[dict] = []
+    bit_rates = video.get("bit_rate") or []
+    for entry in bit_rates:
+        if not isinstance(entry, dict):
+            continue
+        play_addr = entry.get("play_addr")
+        if not isinstance(play_addr, dict):
+            continue
+        urls = [u for u in (play_addr.get("url_list") or []) if isinstance(u, str) and u]
+        if not urls:
+            continue
+        direct, play, watermarked = extractor._partition_video_candidates(urls)
+        candidate = (direct[0] if direct else
+                     extractor._sign_play_candidate(play) if play else
+                     watermarked)
+        if not candidate:
+            continue
+        url, headers = candidate
+        formats.append({
+            "url": url,
+            "headers": headers,
+            "height": entry.get("height") or play_addr.get("height") or 0,
+            "width": entry.get("width") or play_addr.get("width") or 0,
+            "bitrate": entry.get("bit_rate") or 0,
+            "quality": entry.get("gear_name") or entry.get("quality_type") or entry.get("quality") or "",
+            "codec": entry.get("codec_type") or "",
+        })
+    if not formats:
+        candidates = extractor._build_video_url_candidates({"video": video, **aweme})
+        if candidates:
+            url, headers = candidates[0]
+            addr = extractor._pick_preferred_play_addr(video, "highest") or {}
+            formats.append({
+                "url": url,
+                "headers": headers,
+                "height": addr.get("height") or 0,
+                "width": addr.get("width") or 0,
+                "bitrate": addr.get("bit_rate") or 0,
+                "quality": "最高可用画质",
+                "codec": "",
+            })
+    # highest pixel area first, then bitrate; preserve stable ordering for equal tiers.
+    formats.sort(
+        key=lambda f: (
+            min(int(f.get("width") or 0), int(f.get("height") or 0)),
+            int(f.get("bitrate") or 0),
+            int(f.get("width") or 0) * int(f.get("height") or 0),
+        ),
+        reverse=True,
+    )
+    unique: list[dict] = []
+    seen: set[str] = set()
+    for item in formats:
+        if item["url"] not in seen:
+            unique.append(item)
+            seen.add(item["url"])
+    return unique[:12]
+
+
+def _image_urls(extractor, image_item: dict) -> list[str]:
+    urls = extractor._image_item_url_candidates(image_item)
+    if urls:
+        return urls
+    # Shape variants seen in public note/gallery payloads.
+    for key in ("origin_image", "display_image", "download_url", "download_addr"):
+        candidate = extractor._extract_first_url(image_item.get(key))
+        if candidate:
+            return [candidate]
+    return []
+
+
+async def _resolve(url: str) -> tuple[dict, dict]:
+    config = ConfigLoader(None)
+    async with DouyinAPIClient(config.get_cookies(), proxy=config.get("proxy")) as api:
+        resolved = url
+        if is_short_url(url):
+            resolved = await api.resolve_short_url(normalize_short_url(url), timeout_seconds=8)
+            if not resolved:
+                raise RuntimeError("抖音短链接跳转失败，请检查链接是否有效。")
+        parsed = URLParser.parse(resolved)
+        if not parsed:
+            raise RuntimeError("抖音链接类型无法识别。")
+        aweme_id = parsed.get("aweme_id") or parsed.get("note_id")
+        if not aweme_id:
+            # Some share URLs carry the item ID outside the canonical route.
+            import re
+            match = re.search(r"/(?:video|note|gallery|slides)/(\d+)", resolved)
+            aweme_id = match.group(1) if match else None
+        if not aweme_id:
+            raise RuntimeError("没有从抖音链接中找到作品 ID。")
+
+        detail = await api.get_video_detail(str(aweme_id), suppress_error=True)
+        if not detail:
+            reason = api.detail_failure_reason(str(aweme_id))
+            raise RuntimeError("抖音暂时没有返回公开作品详情（" + reason + "）。")
+        extractor = _extractor(api)
+        gallery_items = extractor._iter_gallery_items(detail)
+        items: list[dict] = []
+        image_urls_flat: list[str] = []
+        item_private: list[dict] = []
+
+        if gallery_items:
+            for source_item in gallery_items:
+                if not isinstance(source_item, dict):
+                    continue
+                index = len(items)
+                image_candidates = _image_urls(extractor, source_item)
+                video_data = source_item.get("video") if isinstance(source_item.get("video"), dict) else {}
+                formats = _video_formats(extractor, video_data, detail) if video_data else []
+                if formats:
+                    cover = image_candidates[0] if image_candidates else formats[0]["url"]
+                    item = {
+                        "index": index, "media_type": "video",
+                        "title": "视频 " + str(index + 1),
+                        "thumbnail": cover, "preview_url": formats[0]["url"],
+                        "download_id": "slide_" + str(index),
+                        "formats": [
+                            {"format_id": "slide_" + str(index) + "_" + str(j),
+                             "height": f.get("height") or None, "width": f.get("width") or None,
+                             "bitrate": f.get("bitrate") or None, "ext": "mp4",
+                             "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                            for j, f in enumerate(formats)
+                        ],
+                    }
+                    items.append(item)
+                    item_private.append({"index": index, "media_type": "video", "formats": formats})
+                elif image_candidates:
+                    selected = image_candidates[0]
+                    image_index = len(image_urls_flat)
+                    image_urls_flat.append(selected)
+                    path = urlparse(selected).path.lower()
+                    animation = path.endswith((".gif", ".apng"))
+                    items.append({
+                        "index": index, "media_type": "animation" if animation else "image",
+                        "title": ("动图 " if animation else "图片 ") + str(index + 1),
+                        "thumbnail": selected, "preview_url": selected,
+                        "download_id": "image_" + str(image_index),
+                    })
+                    item_private.append({"index": index, "media_type": "image"})
+            top_video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
+            top_formats = _video_formats(extractor, top_video, detail)
+        else:
+            video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
+            top_formats = _video_formats(extractor, video, detail)
+            if top_formats:
+                cover = extractor._extract_first_url(video.get("cover") or video.get("origin_cover") or video.get("dynamic_cover"))
+                items.append({
+                    "index": 0, "media_type": "video", "title": "视频 1",
+                    "thumbnail": cover, "preview_url": top_formats[0]["url"],
+                    "download_id": "slide_0",
+                    "formats": [
+                        {"format_id": "slide_0_" + str(j), "height": f.get("height") or None,
+                         "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
+                         "ext": "mp4", "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                        for j, f in enumerate(top_formats)
+                    ],
+                })
+                item_private.append({"index": 0, "media_type": "video", "formats": top_formats})
+            else:
+                raise RuntimeError("抖音作品详情中没有可播放的视频或可下载图片。")
+
+        if not items:
+            raise RuntimeError("抖音返回了作品详情，但没有提取到媒体资源。")
+
+        cover = next((x.get("thumbnail") for x in items if x.get("thumbnail")), None)
+        author = detail.get("author") if isinstance(detail.get("author"), dict) else {}
+        is_gallery = bool(gallery_items) or parsed.get("type") == "gallery"
+        formats_public = [
+            {"format_id": "slide_0_" + str(i), "height": f.get("height") or None,
+             "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
+             "ext": "mp4", "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+            for i, f in enumerate(top_formats)
+        ]
+        payload = {
+            "platform": "douyin",
+            "type": "slide" if is_gallery else "video",
+            "title": (detail.get("desc") or "").strip() or "抖音公开内容",
+            "uploader": author.get("nickname") or "",
+            "duration": (int((detail.get("video") or {}).get("duration") or 0) // 1000)
+                        if isinstance(detail.get("video"), dict) else None,
+            "thumbnail": cover,
+            "formats": formats_public,
+            "items": items,
+            "source_note": "使用成熟的抖音详情适配器提取平台当前公开返回的媒体资源；不保证是上传前母版。",
+        }
+        private = {
+            "kind": "douyin-api",
+            "items": item_private,
+            "image_urls": image_urls_flat,
+            "formats": top_formats,
+        }
+        return payload, private
+
+
+def parse_douyin_mature(url: str) -> tuple[dict, dict]:
+    # FastAPI's parse endpoint is a sync route and runs in its worker thread.
+    return asyncio.run(_resolve(url))
