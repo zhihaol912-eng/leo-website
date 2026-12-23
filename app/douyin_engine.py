@@ -146,11 +146,31 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                 image_candidates = _image_urls(extractor, source_item)
                 video_data = source_item.get("video") if isinstance(source_item.get("video"), dict) else {}
                 formats = _video_formats(extractor, video_data, detail) if video_data else []
+                # Preserve both a still image and its attached Live Photo video when
+                # the platform exposes both resources for the same gallery entry.
+                if image_candidates:
+                    selected = image_candidates[0]
+                    image_index = len(image_urls_flat)
+                    image_urls_flat.append(selected)
+                    path = urlparse(selected).path.lower()
+                    image_kind = str(source_item.get("image_type") or source_item.get("format") or "").lower()
+                    animation = path.endswith((".gif", ".apng")) or bool(source_item.get("is_animated")) or image_kind in ("gif", "animated")
+                    image_index_in_feed = len(items)
+                    items.append({
+                        "index": image_index_in_feed, "media_type": "animation" if animation else "image",
+                        "title": ("动图 " if animation else "图片 ") + str(image_index + 1),
+                        "thumbnail": selected, "preview_url": selected,
+                        "download_id": "image_" + str(image_index),
+                    })
+                    item_private.append({"index": image_index_in_feed, "media_type": "image"})
                 if formats:
-                    cover = image_candidates[0] if image_candidates else formats[0]["url"]
-                    item = {
+                    index = len(items)
+                    cover = image_candidates[0] if image_candidates else extractor._extract_first_url(
+                        video_data.get("cover") or video_data.get("origin_cover")
+                    )
+                    items.append({
                         "index": index, "media_type": "video",
-                        "title": "视频 " + str(index + 1),
+                        "title": "实况视频 " + str(index + 1),
                         "thumbnail": cover, "preview_url": formats[0]["url"],
                         "download_id": "slide_" + str(index),
                         "formats": [
@@ -160,22 +180,8 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                              "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
                             for j, f in enumerate(formats)
                         ],
-                    }
-                    items.append(item)
-                    item_private.append({"index": index, "media_type": "video", "formats": formats})
-                elif image_candidates:
-                    selected = image_candidates[0]
-                    image_index = len(image_urls_flat)
-                    image_urls_flat.append(selected)
-                    path = urlparse(selected).path.lower()
-                    animation = path.endswith((".gif", ".apng"))
-                    items.append({
-                        "index": index, "media_type": "animation" if animation else "image",
-                        "title": ("动图 " if animation else "图片 ") + str(index + 1),
-                        "thumbnail": selected, "preview_url": selected,
-                        "download_id": "image_" + str(image_index),
                     })
-                    item_private.append({"index": index, "media_type": "image"})
+                    item_private.append({"index": index, "media_type": "video", "formats": formats})
             top_video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
             top_formats = _video_formats(extractor, top_video, detail)
         else:
