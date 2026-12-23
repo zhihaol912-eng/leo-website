@@ -24,7 +24,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from app.douyin import parse_douyin_browser
 from app.douyin_engine import parse_douyin_mature
 
 ROOT = Path(__file__).resolve().parent
@@ -414,15 +413,9 @@ def parse(body: LinkIn):
             try:
                 payload, private = parse_douyin_mature(url)
             except Exception as mature_error:
-                # Browser fallback is deliberately secondary; generic yt-dlp does not
-                # understand every Douyin note/gallery URL.
-                try:
-                    payload, private = parse_douyin_browser(url)
-                except Exception as browser_error:
-                    raise RuntimeError(
-                        "抖音专用解析失败：" + str(mature_error)[:140] +
-                        "；浏览器备用解析也失败：" + str(browser_error)[:140]
-                    ) from browser_error
+                # Do not silently fall through to generic yt-dlp for /note/ URLs:
+                # it reports Unsupported URL and wastes time without adding coverage.
+                raise RuntimeError("抖音专用解析失败：" + str(mature_error)[:220]) from mature_error
             payload["platform"] = "douyin"
         else:
             try:
