@@ -16,10 +16,15 @@ from core.url_parser import URLParser
 from utils.validators import is_short_url, normalize_short_url
 
 
+class _MediaExtractor(BaseDownloader):
+    async def download(self, parsed_url):
+        raise NotImplementedError("metadata-only adapter")
+
+
 def _extractor(api_client: DouyinAPIClient):
     # Reuse the upstream media URL ranking, no-watermark selection and signed-play
     # fallback without constructing its full filesystem/queue/transcription stack.
-    instance = object.__new__(BaseDownloader)
+    instance = _MediaExtractor.__new__(_MediaExtractor)
     instance.api_client = api_client
     instance.config = SimpleNamespace(get=lambda key, default=None: {
         "video_quality": "highest"
@@ -58,7 +63,9 @@ def _video_formats(extractor, video: dict, aweme: dict) -> list[dict]:
             "codec": entry.get("codec_type") or "",
         })
     if not formats:
-        candidates = extractor._build_video_url_candidates({"video": video, **aweme})
+        video_aweme = dict(aweme)
+        video_aweme["video"] = video
+        candidates = extractor._build_video_url_candidates(video_aweme)
         if candidates:
             url, headers = candidates[0]
             addr = extractor._pick_preferred_play_addr(video, "highest") or {}
