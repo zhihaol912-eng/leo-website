@@ -136,7 +136,7 @@ function say(message){$("status").textContent=message;$("status").classList.add(
 function hideStatus(){$("status").classList.remove("show")}
 function extractUrl(raw){
   const matches=raw.match(/https?:\/\/[^\s<>"'“”‘’]+/gi)||[];
-  const clean=[...new Set(matches.map(x=>x.replace(/[，。；：！？、）》】」』,.;!?]+$/g,""))];
+  const clean=[...new Set(matches.map(x=>x.replace(/[，。；：！？、）》】」』,.;!?]+$/g,"")))];
   const douyin=clean.find(x=>{try{return new URL(x).hostname.toLowerCase().endsWith("douyin.com")}catch{return false}});
   return douyin||clean[0]||"";
 }
