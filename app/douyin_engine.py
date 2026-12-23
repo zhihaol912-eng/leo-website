@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from config import ConfigLoader
 from core.api_client import DouyinAPIClient
 from core.downloader_base import BaseDownloader
+from core.douyin_mobile import fetch_story_detail
 from core.url_parser import URLParser
 from utils.validators import is_short_url, normalize_short_url
 
@@ -130,8 +131,12 @@ async def _resolve(url: str) -> tuple[dict, dict]:
 
         detail = await api.get_video_detail(str(aweme_id), suppress_error=True)
         if not detail:
+            # The upstream project includes an anonymous Android detail endpoint.
+            # Use it as a fallback for posts filtered by the web detail API.
+            detail = await fetch_story_detail(str(aweme_id), proxy=config.get("proxy") or "")
+        if not detail:
             reason = api.detail_failure_reason(str(aweme_id))
-            raise RuntimeError("抖音暂时没有返回公开作品详情（" + reason + "）。")
+            raise RuntimeError("网页端和匿名 App 详情接口都未返回作品详情（" + reason + "）。")
         extractor = _extractor(api)
         gallery_items = extractor._iter_gallery_items(detail)
         items: list[dict] = []
