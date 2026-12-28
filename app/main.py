@@ -425,7 +425,7 @@ def _download_live_photo_assets(
     private: dict,
     output_dir: Path,
     progress_callback=None,
-) -> tuple[Path, Path]:
+) -> tuple[Path, Path | None, str | None]:
     entry = next(
         (x for x in (private.get("items") or [])
          if x.get("index") == index and x.get("media_type") == "live_photo"),
@@ -484,16 +484,16 @@ def _download_live_photo_assets(
                     progress_callback(total, expected)
             if "video" not in _probe_streams(video_path):
                 raise RuntimeError("下载结果缺少视频轨道。")
-            return image_path, video_path
+            return image_path, video_path, None
         except Exception as exc:
             video_path.unlink(missing_ok=True)
             video_failures.append(
                 "画质 " + str(quality_index + 1) + "：" + str(exc).strip()[:120]
             )
 
-    image_path.unlink(missing_ok=True)
     detail = video_failures[-1] if video_failures else "没有可用的动态视频地址。"
-    raise RuntimeError("实况照片动态片段下载失败：" + detail)
+    # Preserve the successfully downloaded still image and report the missing motion clip.
+    return image_path, None, "动态片段不可用：" + detail
 
 
 def _download_gallery_zip(urls: list[str], output_dir: Path, referer: str = "") -> Path:
@@ -572,11 +572,16 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             index = int(format_id.split("_", 1)[1])
         except (ValueError, IndexError):
             raise RuntimeError("实况照片项目编号无效。")
-        image_path, video_path = _download_live_photo_assets(index, url, private, tmp, progress_callback=progress_callback)
+        image_path, video_path, warning = _download_live_photo_assets(
+            index, url, private, tmp, progress_callback=progress_callback
+        )
         zip_path = tmp / "实况照片.zip"
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
             archive.write(image_path, "实况照片原图" + image_path.suffix)
-            archive.write(video_path, "实况照片动态片段.mp4")
+            if video_path:
+                archive.write(video_path, "实况照片动态片段.mp4")
+            else:
+                archive.writestr("说明.txt", warning or "动态片段未能下载，ZIP 中仅包含原图。")
         return zip_path, "实况照片.zip", "application/zip"
 
     if format_id.startswith(("gallery_", "image_")):
@@ -724,11 +729,17 @@ def _bundle_download(
                             "正在下载第 " + str(number) + "/" + str(total) + " 项：" + str(title),
                             read, total_bytes,
                         )
-                image_path, video_path = _download_live_photo_assets(
+                image_path, video_path, warning = _download_live_photo_assets(
                     live_index, url, private, live_dir, progress_callback=transfer_progress
                 )
                 archive.write(image_path, str(number).zfill(2) + "_实况照片原图" + image_path.suffix)
-                archive.write(video_path, str(number).zfill(2) + "_实况照片动态片段.mp4")
+                if video_path:
+                    archive.write(video_path, str(number).zfill(2) + "_实况照片动态片段.mp4")
+                else:
+                    archive.writestr(
+                        str(number).zfill(2) + "_实况照片说明.txt",
+                        warning or "动态片段未能下载，ZIP 中仅包含原图。",
+                    )
             else:
                 download_id = (
                     item_id + "_0"
