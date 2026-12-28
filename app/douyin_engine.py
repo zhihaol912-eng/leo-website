@@ -51,7 +51,7 @@ def _probe_media_size(media: dict) -> int | None:
     headers = {"User-Agent": "Mozilla/5.0"}
     headers.update(media.get("headers") or {})
     try:
-        response = requests.head(url, headers=headers, timeout=(1.0, 1.5), allow_redirects=True)
+        response = requests.head(url, headers=headers, timeout=(1.0, 1.5), allow_redirects=False)
         try:
             if response.status_code < 400:
                 value = response.headers.get("Content-Length")
@@ -69,7 +69,7 @@ def _probe_media_size(media: dict) -> int | None:
         range_headers = dict(headers)
         range_headers["Range"] = "bytes=0-0"
         response = requests.get(url, headers=range_headers, timeout=(1.0, 1.5),
-                                allow_redirects=True, stream=True)
+                                allow_redirects=False, stream=True)
         try:
             content_range = response.headers.get("Content-Range", "")
             match = __import__("re").search(r"/(\d+)$", content_range)
@@ -108,10 +108,19 @@ def _probe_remote_video_metadata(url: str, headers: dict | None = None) -> dict:
     for key, value in (headers or {}).items():
         if isinstance(key, str) and isinstance(value, str) and "\r" not in key + value and "\n" not in key + value:
             header_lines.append(f"{key}: {value}\r\n")
+    # Refuse simple HTTP redirects before invoking ffprobe. The candidate URL
+    # originates from Douyin's public media metadata; never follow a redirect here.
+    try:
+        with requests.get(url, headers=headers or {}, timeout=(1.5, 2.0),
+                          allow_redirects=False, stream=True) as response:
+            if response.is_redirect or response.is_permanent_redirect or response.status_code >= 400:
+                return {}
+    except requests.RequestException:
+        return {}
     command = [
         "ffprobe", "-protocol_whitelist", "http,https,tcp,tls,crypto",
-        "-v", "error", "-select_streams", "v:0",
-        "-show_entries", "stream=codec_name,width,height,r_frame_rate,bit_rate",
+        "-rw_timeout", "5000000", "-v", "error",
+        "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,bit_rate",
         "-of", "json",
     ]
     if header_lines:
@@ -122,7 +131,16 @@ def _probe_remote_video_metadata(url: str, headers: dict | None = None) -> dict:
         if completed.returncode != 0:
             return {}
         streams = json.loads(completed.stdout or "{}").get("streams") or []
-        return streams[0] if streams and isinstance(streams[0], dict) else {}
+        video_stream = next((item for item in streams
+                             if isinstance(item, dict) and item.get("codec_type") == "video"), None)
+        if not video_stream:
+            return {}
+        result = dict(video_stream)
+        result["has_audio"] = any(
+            isinstance(item, dict) and item.get("codec_type") == "audio"
+            for item in streams
+        )
+        return result
     except (OSError, subprocess.SubprocessError, ValueError, TypeError):
         return {}
 
@@ -196,6 +214,7 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
                         "quality": "平台高画质源",
                         "codec": stream.get("codec_name") or "",
                         "fps": stream.get("r_frame_rate") or "",
+                        "has_audio": stream.get("has_audio"),
                         "filesize": choice.source_bytes,
                         "is_original": True,
                     })
