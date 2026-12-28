@@ -419,44 +419,81 @@ def _download_image(url: str, target: Path, referer: str = "", progress_callback
     partial.replace(output)
     return output, output.name, ctype
 
-def _download_live_photo_assets(index: int, url: str, private: dict, output_dir: Path, progress_callback=None) -> tuple[Path, Path]:
-    entry = next((x for x in (private.get("items") or [])
-                  if x.get("index") == index and x.get("media_type") == "live_photo"), None)
-    if not entry or not entry.get("image_url") or not entry.get("formats"):
+def _download_live_photo_assets(
+    index: int,
+    url: str,
+    private: dict,
+    output_dir: Path,
+    progress_callback=None,
+) -> tuple[Path, Path]:
+    entry = next(
+        (x for x in (private.get("items") or [])
+         if x.get("index") == index and x.get("media_type") == "live_photo"),
+        None,
+    )
+    image_urls = (entry or {}).get("image_urls") or (
+        [entry.get("image_url")] if entry and entry.get("image_url") else []
+    )
+    formats = (entry or {}).get("formats") or []
+    if not entry or not image_urls or not formats:
         raise RuntimeError("实况照片资源已过期，请重新解析。")
-    image_path, _, _ = _download_image(entry["image_url"], output_dir / "实况照片原图",
-                                       "https://www.douyin.com/" if is_douyin(url) else url,
-                                       progress_callback=progress_callback)
-    chosen = entry["formats"][0]
+
+    image_path = None
+    image_failures = []
+    for image_url in image_urls:
+        try:
+            image_path, _, _ = _download_image(
+                image_url,
+                output_dir / "实况照片原图",
+                "https://www.douyin.com/" if is_douyin(url) else url,
+                progress_callback=progress_callback,
+            )
+            break
+        except Exception as exc:
+            image_failures.append(str(exc).strip()[:120])
+    if image_path is None:
+        detail = image_failures[-1] if image_failures else "没有可用的原图地址。"
+        raise RuntimeError("实况照片原图下载失败：" + detail)
+
     video_path = output_dir / "实况照片动态片段.mp4"
-    headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}
-    headers.update(chosen.get("headers") or {})
-    try:
-        with requests.get(chosen["url"], headers=headers, timeout=(10, 120), stream=True) as response:
-            response.raise_for_status()
-            expected = int(response.headers.get("Content-Length") or 0)
-            total = 0
-            last_progress = 0.0
-            if progress_callback:
-                progress_callback(0, expected)
-            with video_path.open("wb") as stream:
-                for chunk in response.iter_content(1024 * 512):
-                    if chunk:
-                        stream.write(chunk)
-                        total += len(chunk)
-                        now = time.monotonic()
-                        if progress_callback and now - last_progress >= 0.25:
-                            progress_callback(total, expected)
-                            last_progress = now
-            if progress_callback:
-                progress_callback(total, expected)
-        if "video" not in _probe_streams(video_path):
-            raise RuntimeError("动态片段缺少视频轨道。")
-    except Exception:
-        image_path.unlink(missing_ok=True)
-        video_path.unlink(missing_ok=True)
-        raise RuntimeError("实况照片动态片段下载失败，请重新解析后重试。")
-    return image_path, video_path
+    video_failures = []
+    for quality_index, chosen in enumerate(formats):
+        media_url = chosen.get("url")
+        if not media_url:
+            continue
+        headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}
+        headers.update(chosen.get("headers") or {})
+        try:
+            with requests.get(media_url, headers=headers, timeout=(10, 120), stream=True) as response:
+                response.raise_for_status()
+                expected = int(response.headers.get("Content-Length") or 0)
+                total = 0
+                last_progress = 0.0
+                if progress_callback:
+                    progress_callback(0, expected)
+                with video_path.open("wb") as stream:
+                    for chunk in response.iter_content(1024 * 512):
+                        if chunk:
+                            stream.write(chunk)
+                            total += len(chunk)
+                            now = time.monotonic()
+                            if progress_callback and now - last_progress >= 0.25:
+                                progress_callback(total, expected)
+                                last_progress = now
+                if progress_callback:
+                    progress_callback(total, expected)
+            if "video" not in _probe_streams(video_path):
+                raise RuntimeError("下载结果缺少视频轨道。")
+            return image_path, video_path
+        except Exception as exc:
+            video_path.unlink(missing_ok=True)
+            video_failures.append(
+                "画质 " + str(quality_index + 1) + "：" + str(exc).strip()[:120]
+            )
+
+    image_path.unlink(missing_ok=True)
+    detail = video_failures[-1] if video_failures else "没有可用的动态视频地址。"
+    raise RuntimeError("实况照片动态片段下载失败：" + detail)
 
 
 def _download_gallery_zip(urls: list[str], output_dir: Path, referer: str = "") -> Path:
@@ -550,9 +587,22 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             raise RuntimeError("媒体项目编号无效。")
         if index < 0 or index >= len(urls):
             raise RuntimeError("媒体项目已过期，请重新解析。")
-        path, filename, mime = _download_image(urls[index], tmp / ("image_" + str(index + 1)),
-            "https://www.douyin.com/" if is_douyin(url) else url, progress_callback=progress_callback)
-        return path, filename, mime
+        candidates = urls[index]
+        if isinstance(candidates, str):
+            candidates = [candidates]
+        failures = []
+        for candidate in candidates:
+            try:
+                return _download_image(
+                    candidate,
+                    tmp / ("image_" + str(index + 1)),
+                    "https://www.douyin.com/" if is_douyin(url) else url,
+                    progress_callback=progress_callback,
+                )
+            except Exception as exc:
+                failures.append(str(exc).strip()[:120])
+        detail = failures[-1] if failures else "没有可用的图片地址。"
+        raise RuntimeError("所有图片镜像均下载失败：" + detail)
 
     if format_id.startswith("entry_"):
         try:
