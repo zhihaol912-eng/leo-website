@@ -390,7 +390,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                              "height": f.get("height") or None, "width": f.get("width") or None,
                              "bitrate": f.get("bitrate") or None, "filesize": f.get("filesize"), "ext": "mp4",
                              "is_original": bool(f.get("is_original")),
-                             "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
+                             "has_audio": f.get("has_audio"), "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
                             for j, f in enumerate(formats)
                         ],
                     })
@@ -428,7 +428,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                                  "height": f.get("height") or None, "width": f.get("width") or None,
                                  "bitrate": f.get("bitrate") or None, "filesize": f.get("filesize"), "ext": "mp4",
                                  "is_original": bool(f.get("is_original")),
-                                 "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
+                                 "has_audio": f.get("has_audio"), "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
                                 for j, f in enumerate(formats)
                             ],
                         })
@@ -448,7 +448,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                         {"format_id": "slide_0_" + str(j), "height": f.get("height") or None,
                          "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
                          "ext": "mp4", "filesize": f.get("filesize"), "is_original": bool(f.get("is_original")),
-                         "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
+                         "has_audio": f.get("has_audio"), "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
                         for j, f in enumerate(top_formats)
                     ],
                 })
@@ -466,7 +466,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
             {"format_id": "slide_0_" + str(i), "height": f.get("height") or None,
              "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
              "filesize": f.get("filesize"), "ext": "mp4", "is_original": bool(f.get("is_original")),
-             "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
+             "has_audio": f.get("has_audio"), "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
             for i, f in enumerate(top_formats)
         ]
         payload = {
