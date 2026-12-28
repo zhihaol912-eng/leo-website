@@ -1,0 +1,56 @@
+name: Web Theme Check
+
+on:
+  push:
+    branches:
+      - feature/galgame-theme-system
+    paths:
+      - "app/static/index.html"
+      - ".github/workflows/web-theme-check.yml"
+  pull_request:
+    branches:
+      - feature/galgame-theme-system
+    paths:
+      - "app/static/index.html"
+      - ".github/workflows/web-theme-check.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate embedded JavaScript and theme registry
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const { spawnSync } = require("node:child_process");
+          const html = fs.readFileSync("app/static/index.html", "utf8");
+          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+            .map(match => match[1])
+            .filter(script => script.trim());
+          if (!scripts.length) throw new Error("No inline JavaScript found.");
+          scripts.forEach((script, index) => {
+            const file = `/tmp/zh-media-inline-${index}.js`;
+            fs.writeFileSync(file, script);
+            const check = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+            if (check.status !== 0) {
+              process.stderr.write(check.stderr || check.stdout);
+              process.exit(check.status || 1);
+            }
+          });
+          const themes = ["clean", "sakura", "moonlight", "cyber", "gothic", "sky", "cafe", "twilight"];
+          for (const theme of themes) {
+            if (!html.includes(`data-theme-choice="${theme}"`)) {
+              throw new Error(`Theme picker is missing ${theme}.`);
+            }
+            if (!html.includes(`${theme}:{label:`)) {
+              throw new Error(`Theme registry is missing ${theme}.`);
+            }
+          }
+          console.log(`Validated ${scripts.length} inline script(s) and ${themes.length} registered themes.`);
+          NODE
