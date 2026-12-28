@@ -277,6 +277,7 @@ def _download_yt_dlp(
     output_dir: Path,
     entry_index: int | None = None,
     info_cache: dict | None = None,
+    progress_callback=None,
 ) -> Path:
     # Reuse the just-parsed extractor result so download does not re-resolve a slow page.
     if info_cache is not None:
@@ -314,6 +315,13 @@ def _download_yt_dlp(
         "overwrites": True,
         "ignoreerrors": False,
     })
+    if progress_callback:
+        def report_hook(data):
+            if data.get("status") == "downloading":
+                read = int(data.get("downloaded_bytes") or 0)
+                total = int(data.get("total_bytes") or data.get("total_bytes_estimate") or 0)
+                progress_callback(read, total)
+        opts["progress_hooks"] = [report_hook]
     code = 0
     with yt_dlp.YoutubeDL(opts) as ydl:
         if info_cache is not None:
@@ -355,7 +363,7 @@ def _probe_streams(path: Path) -> set[str]:
         raise RuntimeError("下载文件的媒体信息无法读取。") from exc
 
 
-def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, str, str]:
+def _download_image(url: str, target: Path, referer: str = "", progress_callback=None) -> tuple[Path, str, str]:
     headers = {"User-Agent": UA}
     if referer:
         headers["Referer"] = referer
@@ -364,7 +372,11 @@ def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, st
         with requests.get(url, headers=headers, timeout=(8, 35), stream=True) as response:
             response.raise_for_status()
             ctype = response.headers.get("content-type", "application/octet-stream").split(";")[0].lower()
+            expected = int(response.headers.get("Content-Length") or 0)
             total = 0
+            last_progress = 0.0
+            if progress_callback:
+                progress_callback(0, expected)
             with partial.open("wb") as stream:
                 for chunk in response.iter_content(1024 * 256):
                     if not chunk:
@@ -373,6 +385,12 @@ def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, st
                     if total > 100 * 1024 * 1024:
                         raise RuntimeError("单张图片超过 100 MB，已停止下载。")
                     stream.write(chunk)
+                    now = time.monotonic()
+                    if progress_callback and now - last_progress >= 0.25:
+                        progress_callback(total, expected)
+                        last_progress = now
+            if progress_callback:
+                progress_callback(total, expected)
     except Exception:
         partial.unlink(missing_ok=True)
         raise
@@ -401,13 +419,14 @@ def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, st
     partial.replace(output)
     return output, output.name, ctype
 
-def _download_live_photo_assets(index: int, url: str, private: dict, output_dir: Path) -> tuple[Path, Path]:
+def _download_live_photo_assets(index: int, url: str, private: dict, output_dir: Path, progress_callback=None) -> tuple[Path, Path]:
     entry = next((x for x in (private.get("items") or [])
                   if x.get("index") == index and x.get("media_type") == "live_photo"), None)
     if not entry or not entry.get("image_url") or not entry.get("formats"):
         raise RuntimeError("实况照片资源已过期，请重新解析。")
     image_path, _, _ = _download_image(entry["image_url"], output_dir / "实况照片原图",
-                                       "https://www.douyin.com/" if is_douyin(url) else url)
+                                       "https://www.douyin.com/" if is_douyin(url) else url,
+                                       progress_callback=progress_callback)
     chosen = entry["formats"][0]
     video_path = output_dir / "实况照片动态片段.mp4"
     headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}
@@ -415,10 +434,22 @@ def _download_live_photo_assets(index: int, url: str, private: dict, output_dir:
     try:
         with requests.get(chosen["url"], headers=headers, timeout=(10, 120), stream=True) as response:
             response.raise_for_status()
+            expected = int(response.headers.get("Content-Length") or 0)
+            total = 0
+            last_progress = 0.0
+            if progress_callback:
+                progress_callback(0, expected)
             with video_path.open("wb") as stream:
                 for chunk in response.iter_content(1024 * 512):
                     if chunk:
                         stream.write(chunk)
+                        total += len(chunk)
+                        now = time.monotonic()
+                        if progress_callback and now - last_progress >= 0.25:
+                            progress_callback(total, expected)
+                            last_progress = now
+            if progress_callback:
+                progress_callback(total, expected)
         if "video" not in _probe_streams(video_path):
             raise RuntimeError("动态片段缺少视频轨道。")
     except Exception:
@@ -497,14 +528,14 @@ def parse(body: LinkIn):
         raise HTTPException(422, detail)
 
 
-def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[Path, str, str]:
+def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_callback=None) -> tuple[Path, str, str]:
     kind = private.get("kind")
     if format_id.startswith("live_"):
         try:
             index = int(format_id.split("_", 1)[1])
         except (ValueError, IndexError):
             raise RuntimeError("实况照片项目编号无效。")
-        image_path, video_path = _download_live_photo_assets(index, url, private, tmp)
+        image_path, video_path = _download_live_photo_assets(index, url, private, tmp, progress_callback=progress_callback)
         zip_path = tmp / "实况照片.zip"
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
             archive.write(image_path, "实况照片原图" + image_path.suffix)
@@ -520,7 +551,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
         if index < 0 or index >= len(urls):
             raise RuntimeError("媒体项目已过期，请重新解析。")
         path, filename, mime = _download_image(urls[index], tmp / ("image_" + str(index + 1)),
-            "https://www.douyin.com/" if is_douyin(url) else url)
+            "https://www.douyin.com/" if is_douyin(url) else url, progress_callback=progress_callback)
         return path, filename, mime
 
     if format_id.startswith("entry_"):
@@ -530,7 +561,8 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
             raise RuntimeError("视频项目编号无效。")
         if index < 0:
             raise RuntimeError("视频项目编号无效。")
-        path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"))
+        path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"),
+                                progress_callback=progress_callback)
         return path, path.name, "video/mp4"
 
     if format_id.startswith("slide_") or kind in ("douyin-browser", "douyin-api"):
@@ -558,10 +590,22 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
                                                    **media_headers},
                               timeout=(10, 120), stream=True) as response:
                 response.raise_for_status()
+                expected = int(response.headers.get("Content-Length") or 0)
+                total = 0
+                last_progress = 0.0
+                if progress_callback:
+                    progress_callback(0, expected)
                 with raw.open("wb") as stream:
                     for chunk in response.iter_content(1024 * 512):
                         if chunk:
                             stream.write(chunk)
+                            total += len(chunk)
+                            now = time.monotonic()
+                            if progress_callback and now - last_progress >= 0.25:
+                                progress_callback(total, expected)
+                                last_progress = now
+                if progress_callback:
+                    progress_callback(total, expected)
             streams = _probe_streams(raw)
             if "video" in streams and "audio" in streams:
                 return raw, "视频_" + str(index + 1) + ".mp4", "video/mp4"
@@ -569,7 +613,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
             pass
         raw.unlink(missing_ok=True)
         try:
-            merged = _download_yt_dlp(url, "best", tmp)
+            merged = _download_yt_dlp(url, "best", tmp, progress_callback=progress_callback)
             merged_streams = _probe_streams(merged)
             if "video" not in merged_streams or "audio" not in merged_streams:
                 raise RuntimeError("合并结果缺少视频画面或音轨。")
@@ -577,7 +621,8 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
         except Exception as fallback_error:
             raise RuntimeError("平台直链不是完整音视频，备用合并也未成功；已阻止生成只有声音或缺少画面的文件。") from fallback_error
 
-    path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"))
+    path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"),
+                            progress_callback=progress_callback)
     return path, path.name, "video/mp4"
 
 
@@ -622,7 +667,16 @@ def _bundle_download(
                     raise RuntimeError("实况照片项目编号无效。")
                 live_dir = tmp / ("item_" + str(number))
                 live_dir.mkdir(parents=True, exist_ok=True)
-                image_path, video_path = _download_live_photo_assets(live_index, url, private, live_dir)
+                def transfer_progress(read: int, total_bytes: int) -> None:
+                    if progress_callback:
+                        progress_callback(
+                            number - 1, total,
+                            "正在下载第 " + str(number) + "/" + str(total) + " 项：" + str(title),
+                            read, total_bytes,
+                        )
+                image_path, video_path = _download_live_photo_assets(
+                    live_index, url, private, live_dir, progress_callback=transfer_progress
+                )
                 archive.write(image_path, str(number).zfill(2) + "_实况照片原图" + image_path.suffix)
                 archive.write(video_path, str(number).zfill(2) + "_实况照片动态片段.mp4")
             else:
@@ -633,7 +687,16 @@ def _bundle_download(
                 )
                 item_dir = tmp / ("item_" + str(number))
                 item_dir.mkdir(parents=True, exist_ok=True)
-                path, filename, _mime = _download_one(download_id, url, private, item_dir)
+                def transfer_progress(read: int, total_bytes: int) -> None:
+                    if progress_callback:
+                        progress_callback(
+                            number - 1, total,
+                            "正在下载第 " + str(number) + "/" + str(total) + " 项：" + str(title),
+                            read, total_bytes,
+                        )
+                path, filename, _mime = _download_one(
+                    download_id, url, private, item_dir, progress_callback=transfer_progress
+                )
                 safe = "".join(
                     "_" if ch in ("/" + chr(92) + ':*?"<>|') else ch
                     for ch in Path(filename).name
@@ -688,7 +751,7 @@ def _run_bundle_job(job_id: str, url: str, selected_ids: list[str], mode: str) -
             selected_ids = [
                 item.get("download_id")
                 for item in payload.get("items", [])
-                if item.get("media_type") in ("image", "animation", "live_photo")
+                if item.get("media_type") in ("image", "animation", "live_photo", "live_photo_partial")
                 and item.get("download_id")
             ]
         elif mode != "selected":
@@ -696,9 +759,19 @@ def _run_bundle_job(job_id: str, url: str, selected_ids: list[str], mode: str) -
         if not selected_ids:
             raise RuntimeError("没有可打包下载的媒体项目。")
 
-        def report(done: int, total: int, message: str) -> None:
-            progress = min(95, int(done / max(total, 1) * 90))
-            _job_update(job_id, progress=progress, message=message)
+        def report(
+            done: int,
+            total: int,
+            message: str,
+            bytes_read: int = 0,
+            bytes_total: int = 0,
+        ) -> None:
+            fraction = min(1.0, bytes_read / bytes_total) if bytes_total > 0 else 0.0
+            progress = min(95, int(((done + fraction) / max(total, 1)) * 90))
+            _job_update(
+                job_id, progress=progress, message=message,
+                bytes_read=bytes_read, bytes_total=bytes_total,
+            )
 
         path = _bundle_download(
             selected_ids, payload, url, private, tmp, progress_callback=report
@@ -791,6 +864,7 @@ def get_download_job(job_id: str):
         return {
             "job_id": job_id, "status": job.get("status"),
             "progress": job.get("progress", 0), "message": job.get("message", ""),
+            "bytes_read": job.get("bytes_read", 0), "bytes_total": job.get("bytes_total", 0),
             "error": job.get("error"), "filename": job.get("filename"),
         }
 
