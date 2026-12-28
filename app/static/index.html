@@ -215,7 +215,53 @@ body[data-theme="sakura"]{--zh-accent:#d76d9b;--zh-ink:#493346;--zh-muted:#8b718
 body[data-theme="moonlight"]{--zh-accent:#7787d8;--zh-ink:#e8eaff;--zh-muted:#b5bddb;--zh-panel:#202642ed;--zh-bg:radial-gradient(ellipse at 80% 5%,#4c5488 0,transparent 40%),linear-gradient(145deg,#11172e,#242b49);--zh-overlay:linear-gradient(180deg,#0a102755,#11172e88)}
 body[data-theme="cyber"]{--zh-accent:#13b8b2;--zh-ink:#dffcf8;--zh-muted:#9ccbc9;--zh-panel:#101f28f2;--zh-bg:radial-gradient(ellipse at 10% 15%,#174b56 0,transparent 35%),linear-gradient(145deg,#07151c,#142c38);--zh-overlay:repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 4px)}
 body[data-theme="gothic"]{--zh-accent:#9b79b8;--zh-ink:#f1e9f7;--zh-muted:#c0b0ca;--zh-panel:#241d2cf2;--zh-bg:radial-gradient(ellipse at 90% 0%,#594064 0,transparent 40%),linear-gradient(145deg,#17121c,#302538);--zh-overlay:linear-gradient(135deg,#120d1666,#24182b88)}
-body[data-theme="sakura"] .panel,body[data-theme="moonlight"] .panel,body[data-theme="cyber"] .panel,body[data-theme="gothic"] .panel{background:transparent}
+body[data-theme="sky"]{--zh-accent:#397db8;--zh-ink:#263b52;--zh-muted:#68839b;--zh-panel:#fafdffed;--zh-field:#f1f8ff;--zh-border:#d7e7f4;--zh-bg:radial-gradient(ellipse at 12% 8%,#fff 0,transparent 30%),radial-gradient(ellipse at 88% 10%,#c5e7ff 0,transparent 38%),linear-gradient(155deg,#eaf7ff,#f8fbff 55%,#ffe9d8);--zh-overlay:linear-gradient(180deg,#ffffff22,#d8efff33)}
+body[data-theme="cafe"]{--zh-accent:#a66b3e;--zh-ink:#4c3729;--zh-muted:#8b715e;--zh-panel:#fffaf2ed;--zh-field:#fff7eb;--zh-border:#ead9c4;--zh-bg:radial-gradient(ellipse at 12% 12%,#fff5dc 0,transparent 35%),radial-gradient(ellipse at 90% 8%,#f1d2ad 0,transparent 36%),linear-gradient(145deg,#f9edda,#fff9f0 58%,#e9d1b5);--zh-overlay:linear-gradient(180deg,#fff8e855,#f4e2c655)}
+body[data-theme="twilight"]{--zh-accent:#df927f;--zh-ink:#fff0e9;--zh-muted:#d1b5c3;--zh-panel:#30263bf2;--zh-field:#3a2e48;--zh-border:#59465f;--zh-bg:radial-gradient(ellipse at 15% 8%,#985d75 0,transparent 38%),radial-gradient(ellipse at 88% 12%,#45527f 0,transparent 40%),linear-gradient(145deg,#211d36,#3c2c4a 58%,#62415a);--zh-overlay:linear-gradient(180deg,#20182c33,#21172e77)}
+body[data-theme="sakura"] .panel,body[data-theme="moonlight"] .panel,body[data-theme="cyber"] .panel,body[data-theme="gothic"] .panel,body[data-theme="sky"] .panel,body[data-theme="cafe"] .panel,body[data-theme="twilight"] .panel{background:transparent}
+body[data-theme="moonlight"] .inputbox,body[data-theme="cyber"] .inputbox,body[data-theme="gothic"] .inputbox,body[data-theme="twilight"] .inputbox{background:var(--zh-panel);border-color:var(--zh-border)}
+body[data-theme="moonlight"] .inputbox label,body[data-theme="cyber"] .inputbox label,body[data-theme="gothic"] .inputbox label,body[data-theme="twilight"] .inputbox label,
+body[data-theme="moonlight"] .brand,body[data-theme="cyber"] .brand,body[data-theme="gothic"] .brand,body[data-theme="twilight"] .brand,
+body[data-theme="moonlight"] .result-head h2,body[data-theme="cyber"] .result-head h2,body[data-theme="gothic"] .result-head h2,body[data-theme="twilight"] .result-head h2,
+body[data-theme="moonlight"] .download-title,body[data-theme="cyber"] .download-title,body[data-theme="gothic"] .download-title,body[data-theme="twilight"] .download-title{color:var(--zh-ink)}
+body[data-theme="moonlight"] .sub,body[data-theme="moonlight"] .helper,body[data-theme="moonlight"] .meta,body[data-theme="moonlight"] .note,
+body[data-theme="cyber"] .sub,body[data-theme="cyber"] .helper,body[data-theme="cyber"] .meta,body[data-theme="cyber"] .note,
+body[data-theme="gothic"] .sub,body[data-theme="gothic"] .helper,body[data-theme="gothic"] .meta,body[data-theme="gothic"] .note,
+body[data-theme="twilight"] .sub,body[data-theme="twilight"] .helper,body[data-theme="twilight"] .meta,body[data-theme="twilight"] .note{color:var(--zh-muted)}
+body[data-theme="moonlight"] textarea,body[data-theme="cyber"] textarea,body[data-theme="gothic"] textarea,body[data-theme="twilight"] textarea{background:var(--zh-field);color:var(--zh-ink);border:1px solid var(--zh-border)}
+body[data-theme="moonlight"] .download-panel,body[data-theme="cyber"] .download-panel,body[data-theme="gothic"] .download-panel,body[data-theme="twilight"] .download-panel{background:var(--zh-panel);border-color:var(--zh-border)}
+body[data-theme="moonlight"] .quality,body[data-theme="cyber"] .quality,body[data-theme="gothic"] .quality,body[data-theme="twilight"] .quality{background:var(--zh-field);color:var(--zh-ink);border-color:var(--zh-border)}
+body[data-theme="moonlight"] .action.secondary,body[data-theme="cyber"] .action.secondary,body[data-theme="gothic"] .action.secondary,body[data-theme="twilight"] .action.secondary{background:var(--zh-field);color:var(--zh-ink);border-color:var(--zh-border)}
+body[data-theme="sky"] .inputbox,body[data-theme="cafe"] .inputbox,body[data-theme="sky"] .download-panel,body[data-theme="cafe"] .download-panel{background:var(--zh-panel);border-color:var(--zh-border)}
+body[data-theme="sky"] textarea,body[data-theme="cafe"] textarea{background:var(--zh-field);color:var(--zh-ink);border-color:var(--zh-border)}
+body[data-theme="sky"] .quality,body[data-theme="cafe"] .quality,body[data-theme="sky"] .action.secondary,body[data-theme="cafe"] .action.secondary{background:var(--zh-field);color:var(--zh-ink);border-color:var(--zh-border)}
+body[data-theme="sky"] .primary,body[data-theme="sky"] .action:not(.secondary),body[data-theme="cafe"] .primary,body[data-theme="cafe"] .action:not(.secondary){background:var(--zh-accent);color:#fff}
+body[data-theme="twilight"] .primary,body[data-theme="twilight"] .action:not(.secondary){background:var(--zh-accent);color:#281d2d}
+.theme-dialog{background:var(--zh-panel);color:var(--zh-ink);border-color:var(--zh-border)}
+.theme-dialog-head button{background:var(--zh-field);color:var(--zh-ink)}
+.theme-dialog-sub,.theme-card-desc{color:var(--zh-muted)}
+.theme-card[aria-pressed="true"]{border-color:var(--zh-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--zh-accent) 20%,transparent)}
+.theme-settings{border-color:var(--zh-border);color:var(--zh-muted)}
+.theme-motion input{accent-color:var(--zh-accent)}
+.theme-art.sky{background:radial-gradient(ellipse at 20% 20%,#fff 0 12%,transparent 13%),linear-gradient(145deg,#8ecdf2,#397db8 65%,#f2b68e)}
+.theme-art.cafe{background:radial-gradient(circle at 78% 22%,#fff4dd 0 12%,transparent 13%),linear-gradient(135deg,#e6c49a,#a66b3e 70%,#68452f)}
+.theme-art.twilight{background:radial-gradient(ellipse at 75% 15%,#ffd2a5 0 8%,transparent 35%),linear-gradient(135deg,#df927f,#765477 55%,#343b69)}
+.source-sheet{background:var(--zh-panel);border-color:var(--zh-border);color:var(--zh-ink)}
+.source-heading{color:var(--zh-ink)}
+.source-option{border-color:var(--zh-border);color:var(--zh-ink)}
+.source-option.selected{color:var(--zh-accent);background:color-mix(in srgb,var(--zh-accent) 10%,transparent)}
+.source-option-detail,.source-option-size{color:var(--zh-muted)}
+.source-cancel{background:var(--zh-field);color:var(--zh-ink)}
+.web-password-card{background:var(--zh-panel);border-color:var(--zh-border);color:var(--zh-ink)}
+.web-password-title{color:var(--zh-ink)}
+.web-password-hint{color:var(--zh-muted)}
+.web-password-input{background:var(--zh-field);color:var(--zh-ink);border-color:var(--zh-border)}
+.web-password-input:focus{border-color:var(--zh-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--zh-accent) 12%,transparent)}
+.web-password-cancel{background:var(--zh-field);color:var(--zh-ink)}
+.web-password-submit{background:var(--zh-accent);color:#fff}
+.empty-media{background:var(--zh-panel);border-color:var(--zh-border);color:var(--zh-muted)}
+.title-copy:hover,.clear-link:hover,.source-open:hover{background:color-mix(in srgb,var(--zh-accent) 12%,transparent)}
+
 body[data-theme="moonlight"] .inputbox,body[data-theme="cyber"] .inputbox,body[data-theme="gothic"] .inputbox{background:var(--zh-panel);border-color:#ffffff20}
 body[data-theme="moonlight"] .inputbox label,body[data-theme="cyber"] .inputbox label,body[data-theme="gothic"] .inputbox label,
 body[data-theme="moonlight"] .brand,body[data-theme="cyber"] .brand,body[data-theme="gothic"] .brand,
@@ -312,6 +358,9 @@ body.motion-off *,body.motion-off *::before,body.motion-off *::after{animation:n
    <button class="theme-card" data-theme-choice="moonlight" aria-pressed="false" type="button"><div class="theme-art moonlight">MOONLIGHT FANTASY</div><div class="theme-card-copy"><div class="theme-card-name">月夜幻想</div><div class="theme-card-desc">深蓝星夜，安静的 Galgame 质感</div></div></button>
    <button class="theme-card" data-theme-choice="cyber" aria-pressed="false" type="button"><div class="theme-art cyber">CYBER CITY</div><div class="theme-card-copy"><div class="theme-card-name">赛博都市</div><div class="theme-card-desc">青色霓虹与数字网格</div></div></button>
    <button class="theme-card" data-theme-choice="gothic" aria-pressed="false" type="button"><div class="theme-art gothic">DARK GOTHIC</div><div class="theme-card-copy"><div class="theme-card-name">暗夜哥特</div><div class="theme-card-desc">暗紫、神秘、偏剧情向的视觉风格</div></div></button>
+    <button class="theme-card" data-theme-choice="sky" aria-pressed="false" type="button"><div class="theme-art sky">SKY FANTASIA</div><div class="theme-card-copy"><div class="theme-card-name">天空幻想</div><div class="theme-card-desc">晴空蓝、云层白与日落渐变</div></div></button>
+    <button class="theme-card" data-theme-choice="cafe" aria-pressed="false" type="button"><div class="theme-art cafe">CAT CAFE</div><div class="theme-card-copy"><div class="theme-card-name">猫咪咖啡馆</div><div class="theme-card-desc">奶油、焦糖与温暖木质色调</div></div></button>
+    <button class="theme-card" data-theme-choice="twilight" aria-pressed="false" type="button"><div class="theme-art twilight">TWILIGHT STORY</div><div class="theme-card-copy"><div class="theme-card-name">黄昏物语</div><div class="theme-card-desc">暮色橙粉与紫蓝夜色交织</div></div></button>
   </div>
   <div class="theme-settings"><label class="theme-motion"><input id="themeMotion" type="checkbox" checked>启用轻微动态效果</label><span>选择后自动记住</span></div>
  </section>
@@ -740,7 +789,7 @@ $("parseBtn").onclick=async()=>{
   finally{button.disabled=false}
 };
 
-const themeConfig={clean:{label:"清爽实用"},sakura:{label:"樱花学园"},moonlight:{label:"月夜幻想"},cyber:{label:"赛博都市"},gothic:{label:"暗夜哥特"}};
+const themeConfig={clean:{label:"清爽实用"},sakura:{label:"樱花学园"},moonlight:{label:"月夜幻想"},cyber:{label:"赛博都市"},gothic:{label:"暗夜哥特"},sky:{label:"天空幻想"},cafe:{label:"猫咪咖啡馆"},twilight:{label:"黄昏物语"}};
 function applyTheme(name,save=true){
  const safe=themeConfig[name]?name:"clean";
  document.body.dataset.theme=safe;
