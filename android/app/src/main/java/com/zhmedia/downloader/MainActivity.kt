@@ -36,13 +36,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         acceptShare(intent)
         setContent {
-            val dark = darkColorScheme(
-                primary = Color(0xFFE8E8EC), onPrimary = Color(0xFF111216),
-                background = Color(0xFF090A0D), surface = Color(0xFF15171C),
-                onBackground = Color(0xFFF2F2F4), onSurface = Color(0xFFF2F2F4),
-                secondary = Color(0xFFA8B0C0)
+            val light = lightColorScheme(
+                primary = Color(0xFF465365), onPrimary = Color(0xFFFFFFFF),
+                background = Color(0xFFF2F4F7), surface = Color(0xFFFFFFFF),
+                onBackground = Color(0xFF252C36), onSurface = Color(0xFF252C36),
+                secondary = Color(0xFF687588), surfaceVariant = Color(0xFFE9EDF2),
+                onSurfaceVariant = Color(0xFF536174), outline = Color(0xFFD5DDE7)
             )
-            MaterialTheme(colorScheme = dark) {
+            MaterialTheme(colorScheme = light) {
                 DownloaderScreen(
                     initialText = sharedText,
                     onParse = { link -> parse(link) },
@@ -154,7 +155,20 @@ private fun DownloaderScreen(
                 value = link, onValueChange = { link = it }, modifier = Modifier.fillMaxWidth(),
                 minLines = 3, label = { Text("分享链接或分享文案") },
                 placeholder = { Text("粘贴抖音等平台的分享内容…") },
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp),
+                trailingIcon = {
+                    if (link.isNotEmpty()) {
+                        TextButton(onClick = { link = "" }) {
+                            Text("清空", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                )
             )
             Spacer(Modifier.height(12.dp))
             Button(
