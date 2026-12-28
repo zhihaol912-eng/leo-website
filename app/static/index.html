@@ -182,6 +182,10 @@ main{width:min(960px,calc(100% - 28px));margin:25px auto 48px}
 @media(min-width:700px){.app-header-inner{height:62px}.panel{max-width:860px;margin:0 auto}.slide{min-height:340px}.download-panel{padding:19px}.actions{justify-content:flex-start}.actions .action{min-width:160px;flex:0 1 auto}}
 @media(max-width:560px){main{width:calc(100% - 20px);margin:17px auto 32px}.app-header-inner{width:calc(100% - 24px)}.inputbox{padding:13px;border-radius:17px}.input-actions{gap:8px}.clear-link{flex-basis:34%}.category-tab{font-size:13px;gap:5px;min-height:42px}.slide{min-height:220px}.actions{flex-wrap:wrap}.actions .action{flex:1 1 42%}.actions #downloadCurrent{flex-basis:56%}.source-option{min-height:66px}}
 </style>
+<style>
+.empty-media{background:#fff;border:1px dashed #d8e0e8;color:#7b8898;text-align:center;padding:26px 14px;border-radius:15px;margin:12px 0}
+.title-copy:hover,.clear-link:hover,.source-open:hover{background:#e5f6ed}
+</style>
 </head>
 <body>
 <header class="app-header">
@@ -198,6 +202,7 @@ main{width:min(960px,calc(100% - 28px));margin:25px auto 48px}
     <div class="helper">仅处理你有权访问和保存的公开内容；不破解付费、私密或 DRM 保护内容。</div>
     <div id="status" class="status" role="status"></div>
 
+    <div id="emptyMedia" class="empty-media" hidden></div>
     <section id="result" class="result">
       <div class="result-head"><div><h2>提取结果</h2><div id="meta" class="meta"></div></div><span id="itemCount" class="count">0 项</span></div>
       <div id="categoryTabs" class="category-tabs">
@@ -241,7 +246,7 @@ function syncClearButton(){clearInput.hidden=!shareInput.value}
 shareInput.addEventListener("input",syncClearButton);
 clearInput.addEventListener("click",()=>{shareInput.value="";syncClearButton();shareInput.focus()});
 syncClearButton();
-const state = {url:"",data:null,items:[],index:0,formatByItem:{},selected:new Set()};
+const state = {url:"",data:null,allItems:[],items:[],index:0,tab:"video",formatByItem:{},selected:new Set()};
 function say(message){$("status").textContent=message;$("status").classList.add("show")}
 function hideStatus(){$("status").classList.remove("show")}
 function extractUrl(raw){
@@ -292,26 +297,36 @@ function formatOptions(item){
 function selectedFormat(item){
   const formats=formatOptions(item);
   if(!formats.length)return "best";
-  const saved=state.formatByItem[state.index];
+  const key=item.download_id||String(state.index);
+  const saved=state.formatByItem[key];
   return saved||formats[0].format_id||"best";
 }
 function formatLabel(f){
-  const height=Number(f.height||0);
-  if(height>0)return String(height)+"P";
   const note=String(f.note||"");
-  const match=note.match(/(\d{3,4})\s*[pP]?/);
-  if(match)return match[1]+"P";
-  if(/最高|原始|original/i.test(note))return "最高可用画质";
-  return "平台视频源";
+  if(/原视频|原始|original/i.test(note))return "原视频";
+  const noteMatch=note.match(/(2160|1440|1080|720|540|480|360)\s*[pP]?/);
+  if(noteMatch)return noteMatch[1]+"P";
+  const width=Number(f.width||0),height=Number(f.height||0);
+  const shortSide=width>0&&height>0?Math.min(width,height):(height||width);
+  if(shortSide>=1800)return "2K";
+  if(shortSide>=1300)return "1440P";
+  if(shortSide>=950)return "1080P";
+  if(shortSide>=650)return "720P";
+  if(shortSide>=480)return "540P";
+  if(shortSide>=340)return "360P";
+  return shortSide>0?Math.round(shortSide)+"P":"平台可用画质";
 }
 function formatSize(f){
   const bytes=Number(f.filesize||f.filesize_approx||0);
   return bytes>0?(bytes/1048576).toFixed(2)+" MB":"大小未知";
 }
 function updateSourceSummary(item,formats){
-  const selected=formats.find(f=>(f.format_id||"best")===selectedFormat(item))||formats[0];
+  const selectedId=selectedFormat(item);
+  const selectedIndex=Math.max(0,formats.findIndex(f=>(f.format_id||"best")===selectedId));
+  const selected=formats[selectedIndex]||formats[0];
   if(!selected)return;
-  $("sourceSummary").textContent="当前："+formatLabel(selected)+" · "+formatSize(selected);
+  $("sourceSummary").textContent="清晰度："+formatLabel(selected)+" · "+formatSize(selected);
+  $("sourceOpen").textContent="源"+(selectedIndex+1)+" ⇄";
 }
 function openSourcePicker(){
   const item=state.items[state.index];if(!item)return;
@@ -321,10 +336,11 @@ function openSourcePicker(){
     const row=document.createElement("button");row.type="button";row.className="source-option"+(id===selectedFormat(item)?" selected":"");
     const main=document.createElement("span");main.className="source-option-main";
     const name=document.createElement("span");name.className="source-option-name";name.textContent="源"+(i+1)+"（"+formatLabel(f)+"）";
-    const detail=document.createElement("span");detail.className="source-option-detail";detail.textContent=f.has_audio===false?"视频流 · 需要音频合并":(f.has_audio===true?"包含音轨":"平台提供的媒体源");
+    const detail=document.createElement("span");detail.className="source-option-detail";
+    detail.textContent=/原视频/.test(formatLabel(f))?"平台提供的原始视频源":(f.has_audio===false?"视频流 · 需要音频合并":(f.has_audio===true?"包含音轨":"平台提供的媒体源"));
     const size=document.createElement("span");size.className="source-option-size";size.textContent=formatSize(f)+(id===selectedFormat(item)?"  ← 当前选择":"");
     main.append(name,detail);row.append(main,size);
-    row.onclick=()=>{state.formatByItem[state.index]=id;renderControls();$("sourceModal").classList.remove("show")};
+    row.onclick=()=>{state.formatByItem[item.download_id||String(state.index)]=id;renderControls();$("sourceModal").classList.remove("show")};
     list.append(row);
   });
   $("sourceModal").classList.add("show");
@@ -332,23 +348,34 @@ function openSourcePicker(){
 $("sourceOpen").onclick=openSourcePicker;
 $("sourceCancel").onclick=()=>$("sourceModal").classList.remove("show");
 $("sourceModal").onclick=e=>{if(e.target===$("sourceModal"))$("sourceModal").classList.remove("show")};
+$("categoryTabs").querySelectorAll(".category-tab").forEach(btn=>btn.addEventListener("click",()=>renderCategory(btn.dataset.tab)));
+$("clearLinkBtn").onclick=()=>{shareInput.value="";syncClearButton();shareInput.focus();state.url="";say("输入框已清空。")};
+$("copyLink").onclick=async()=>{
+  if(!state.url)return say("没有可复制的分享链接。");
+  try{await navigator.clipboard.writeText(state.url);say("分享链接已复制。")}
+  catch(e){say("浏览器未授权剪贴板，请长按输入框手动复制。")}
+};
+$("copyTitle").onclick=async()=>{
+  const title=state.data?.title||"";
+  if(!title)return say("没有可复制的标题。");
+  try{await navigator.clipboard.writeText(title);say("作品标题已复制。")}
+  catch(e){say("复制失败，请手动选择标题文字。")}
+};
 function renderControls(){
   const item=state.items[state.index];if(!item)return;
   const formats=formatOptions(item);
   const select=$("quality");select.replaceChildren();
-  if(item.media_type==="video"&&formats.length){
+  if((item.media_type==="video"||item.media_type==="live_photo")&&formats.length){
     formats.forEach((f,i)=>{
       const opt=document.createElement("option");opt.value=f.format_id||"best";
-      const resolution=f.height?f.height+"P":"平台可用画质";
       const audio=f.has_audio===false?" · 需合并音轨":(f.has_audio===true?" · 含音轨":"");
-      const bytes=Number(f.filesize||f.filesize_approx||0);const size=bytes>0?" · "+(bytes/1048576).toFixed(2)+" MB":"";
-      opt.textContent=resolution+audio+size+(f.note?" · "+f.note:"");
+      opt.textContent=formatLabel(f)+audio+" · "+formatSize(f);
       select.append(opt);
     });
     select.value=selectedFormat(item);select.hidden=true;
     $("sourceCurrent").hidden=false;
     updateSourceSummary(item,formats);
-    select.onchange=()=>{state.formatByItem[state.index]=select.value;updateSourceSummary(item,formats)};
+    select.onchange=()=>{state.formatByItem[item.download_id||String(state.index)]=select.value;updateSourceSummary(item,formats)};
   }else {select.hidden=true;$("sourceCurrent").hidden=true}
   $("downloadTitle").textContent="下载当前"+mediaKind(item);
   if(item.media_type==="live_photo")$("sourceNote").textContent="已识别为 Live Photo：下载时会合成为一张可在支持的手机相册中播放的动态照片。";
@@ -451,16 +478,11 @@ $("downloadCurrent").onclick=async()=>{
   const item=state.items[state.index];if(!item)return;
   let id=item.download_id||"best";
   const fmt=selectedFormat(item);
-  if(item.media_type==="video"){
-    if(id.startsWith("slide_")){
-      const base=id.split("_");id=base.length>=2?base[0]+"_"+base[1]+"_"+Math.max(0,formatOptions(item).findIndex(x=>x.format_id===fmt)):id;
-    }else if(fmt!=="best")id=fmt;
-  }else if(item.media_type==="live_photo" && fmt.startsWith("live_"))id=fmt;
+  if((item.media_type==="video"||item.media_type==="live_photo")&&fmt!=="best")id=fmt;
   const button=$("downloadCurrent");button.disabled=true;
   say(item.media_type==="live_photo"?"正在合成并校验动态照片…":item.media_type==="live_photo_partial"?"正在保存 Live Photo 静态原图…":"正在准备文件并检查视频、音频轨道…");
   try{
-    if(item.media_type==="live_photo")await downloadBundleJob([id],"selected");
-    else await downloadResource(id);
+    await downloadResource(id);
     say("文件已交给浏览器保存。")
   }
   catch(e){say(e.message)}
@@ -494,9 +516,33 @@ $("downloadAll").onclick=async()=>{
   catch(e){say(e.message)}
   finally{button.disabled=false}
 };
-function showResults(data){
-  state.data=data;state.items=normalizeItems(data);state.index=0;state.formatByItem={};state.selected=new Set();
-  if(!state.items.length)throw new Error("解析成功，但没有可展示的媒体资源。");
+function categoryItems(tab){
+  if(tab==="video")return state.allItems.filter(item=>item.media_type==="video");
+  if(tab==="image")return state.allItems.filter(item=>["image","animation","live_photo","live_photo_partial"].includes(item.media_type));
+  return [];
+}
+function renderCategory(tab){
+  state.tab=tab;
+  const videos=categoryItems("video"),images=categoryItems("image");
+  $("videoCount").textContent=videos.length;
+  $("imageCount").textContent=images.length;
+  [...$("categoryTabs").querySelectorAll(".category-tab")].forEach(btn=>btn.classList.toggle("active",btn.dataset.tab===tab));
+  $("titlePanel").hidden=tab!=="title";
+  $("mediaWorkspace").hidden=tab==="title";
+  if(tab==="title"){
+    $("titleText").textContent=state.data?.title||"平台没有提供作品标题。";
+    return;
+  }
+  state.items=categoryItems(tab);
+  state.index=0;
+  if(!state.items.length){
+    $("mediaWorkspace").hidden=true;
+    $("emptyMedia").hidden=false;
+    $("emptyMedia").textContent=tab==="video"?"这条作品没有视频内容。":"这条作品没有图片内容。";
+    return;
+  }
+  $("emptyMedia").hidden=true;
+  $("mediaWorkspace").hidden=false;
   $("carousel").replaceChildren();$("thumbs").replaceChildren();
   state.items.forEach((item,index)=>{
     $("carousel").append(createSlide(item,index));
@@ -507,16 +553,23 @@ function showResults(data){
     const label=document.createElement("span");label.textContent=mediaKind(item);button.append(label);
     button.onclick=()=>setIndex(index);
     const pick=document.createElement("label");pick.className="pick-item";pick.title="选择此媒体加入批量下载";
-    const check=document.createElement("input");check.type="checkbox";check.checked=false;check.disabled=!item.download_id;
+    const check=document.createElement("input");check.type="checkbox";check.checked=state.selected.has(item.download_id);check.disabled=!item.download_id;
     check.onchange=()=>{if(check.checked)state.selected.add(item.download_id);else state.selected.delete(item.download_id);updateSelection()};
     pick.append(check);wrap.append(button,pick);$("thumbs").append(wrap);
   });
-  $("itemCount").textContent=state.items.length+" 项";
-  $("meta").textContent=[data.uploader,data.duration?Math.round(data.duration)+" 秒":"",data.platform||"",data.content_id?"作品 ID "+data.content_id:""].filter(Boolean).join(" · ");
-  $("sourceNote").textContent=data.source_note||"媒体资源以平台当前公开提供的版本为准。";
-  $("result").style.display="block";
+  $("itemCount").textContent=state.allItems.length+" 项";
   updateActive();
   updateSelection();
+}
+function showResults(data){
+  state.data=data;state.allItems=normalizeItems(data);state.items=[];state.index=0;state.formatByItem={};state.selected=new Set();
+  if(!state.allItems.length)throw new Error("解析成功，但没有可展示的媒体资源。");
+  $("itemCount").textContent=state.allItems.length+" 项";
+  $("meta").textContent=[data.uploader,data.duration?Math.round(data.duration)+" 秒":"",data.platform||"",data.content_id?"作品 ID "+data.content_id:""].filter(Boolean).join(" · ");
+  $("result").style.display="block";
+  $("sourceNote").textContent=data.source_note||"媒体资源以平台当前公开提供的版本为准。";
+  const defaultTab=state.allItems.some(item=>item.media_type==="video")?"video":"image";
+  renderCategory(defaultTab);
 }
 $("parseBtn").onclick=async()=>{
   const raw=$("shareText").value.trim();if(!raw)return say("请先粘贴分享内容或链接。");
