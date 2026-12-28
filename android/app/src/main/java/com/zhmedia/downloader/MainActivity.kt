@@ -195,6 +195,25 @@ private fun DownloaderScreen(
     var selectedMedia by remember { mutableStateOf(setOf<String>()) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("zh_media_preferences", Context.MODE_PRIVATE) }
+    var themeName by remember { mutableStateOf(preferences.getString("theme", "clean") ?: "clean") }
+    var showThemePicker by remember { mutableStateOf(false) }
+    val themeAccent = when (themeName) {
+        "sakura" -> Color(0xFFD76D9B)
+        "moonlight" -> Color(0xFF7888D8)
+        "cyber" -> Color(0xFF13AFA9)
+        "gothic" -> Color(0xFF9B79B8)
+        else -> BrandGreen
+    }
+    val themeCanvas = when (themeName) {
+        "sakura" -> Color(0xFFFFF3F8)
+        "moonlight" -> Color(0xFF171D36)
+        "cyber" -> Color(0xFF0C2029)
+        "gothic" -> Color(0xFF211A28)
+        else -> Canvas
+    }
+    val themeInk = if (themeName in listOf("moonlight", "cyber", "gothic")) Color(0xFFF1F0FA) else Ink
+    val themeMuted = if (themeName in listOf("moonlight", "cyber", "gothic")) Color(0xFFB8B9CC) else Muted
 
     val allItems = remember(result) {
         val array = result?.optJSONArray("items") ?: JSONArray()
@@ -231,7 +250,7 @@ private fun DownloaderScreen(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = themeCanvas) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -245,12 +264,12 @@ private fun DownloaderScreen(
                             contentAlignment = Alignment.Center
                         ) { Text("ZH", color = Color.White, fontWeight = FontWeight.ExtraBold) }
                         Spacer(Modifier.width(10.dp))
-                        Text("ZH MEDIA", color = BrandGreen, fontWeight = FontWeight.ExtraBold)
+                        Text("ZH MEDIA", color = themeAccent, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.weight(1f))
-                        Text("智能媒体提取", color = Muted, style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { showThemePicker = true }) { Text("✦ 主题", color = themeAccent, fontWeight = FontWeight.Bold) }
                     }
-                    Text("媒体解析器", style = MaterialTheme.typography.headlineMedium, color = Ink, fontWeight = FontWeight.Bold)
-                    Text("解析 · 预览 · 选择画质 · 保存", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    Text("媒体解析器", style = MaterialTheme.typography.headlineMedium, color = themeInk, fontWeight = FontWeight.Bold)
+                    Text("解析 · 预览 · 选择画质 · 保存", color = themeMuted, style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
@@ -520,6 +539,42 @@ private fun DownloaderScreen(
                 }
             }
         }
+    }
+
+    if (showThemePicker) {
+        AlertDialog(
+            onDismissRequest = { showThemePicker = false },
+            title = { Text("选择视觉主题") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "clean" to "清爽实用",
+                        "sakura" to "樱花学园",
+                        "moonlight" to "月夜幻想",
+                        "cyber" to "赛博都市",
+                        "gothic" to "暗夜哥特"
+                    ).forEach { (key, label) ->
+                        val active = themeName == key
+                        TextButton(
+                            onClick = {
+                                themeName = key
+                                preferences.edit().putString("theme", key).apply()
+                                showThemePicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                (if (active) "✓  " else "　 ") + label,
+                                color = if (active) themeAccent else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemePicker = false }) { Text("完成") }
+            }
+        )
     }
 
     val sheetItem = sourceItem
