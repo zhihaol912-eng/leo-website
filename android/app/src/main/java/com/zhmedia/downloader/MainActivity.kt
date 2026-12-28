@@ -48,6 +48,47 @@ private val Ink = Color(0xFF263548)
 private val Muted = Color(0xFF778496)
 private val Canvas = Color(0xFFF2F5F8)
 
+private data class ThemePreset(
+    val key: String,
+    val label: String,
+    val accent: Color,
+    val canvas: Color,
+    val surface: Color,
+    val field: Color,
+    val ink: Color,
+    val muted: Color,
+    val border: Color,
+    val dark: Boolean
+)
+
+private val ThemePresets = listOf(
+    ThemePreset("clean", "清爽实用", BrandGreen, Canvas, Color.White, Color(0xFFF7FAF8), Ink, Muted, Color(0xFFD8E1E8), false),
+    ThemePreset("sakura", "樱花学园", Color(0xFFB64D7D), Color(0xFFFFF3F8), Color(0xFFFFF9FC), Color(0xFFFFF9FC), Color(0xFF493346), Color(0xFF8B7184), Color(0xFFF2D8E5), false),
+    ThemePreset("moonlight", "月夜幻想", Color(0xFF5364B5), Color(0xFF171D36), Color(0xFF202642), Color(0xFF29314F), Color(0xFFF1F0FA), Color(0xFFB8B9CC), Color(0xFF414A70), true),
+    ThemePreset("cyber", "赛博都市", Color(0xFF087E79), Color(0xFF0C2029), Color(0xFF101F28), Color(0xFF18303A), Color(0xFFE3F8F6), Color(0xFFA8CBC9), Color(0xFF35515A), true),
+    ThemePreset("gothic", "暗夜哥特", Color(0xFF785392), Color(0xFF211A28), Color(0xFF2A2133), Color(0xFF342A3E), Color(0xFFF1E9F7), Color(0xFFC0B0CA), Color(0xFF51415E), true)
+)
+
+private fun ThemePreset.toColorScheme(): ColorScheme = if (dark) {
+    darkColorScheme(
+        primary = accent, onPrimary = Color.White,
+        secondary = muted, onSecondary = canvas,
+        background = canvas, onBackground = ink,
+        surface = surface, onSurface = ink,
+        surfaceVariant = field, onSurfaceVariant = muted,
+        outline = border
+    )
+} else {
+    lightColorScheme(
+        primary = accent, onPrimary = Color.White,
+        secondary = muted, onSecondary = Color.White,
+        background = canvas, onBackground = ink,
+        surface = surface, onSurface = ink,
+        surfaceVariant = field, onSurfaceVariant = muted,
+        outline = border
+    )
+}
+
 class MainActivity : ComponentActivity() {
     private var sharedText by mutableStateOf("")
 
@@ -196,24 +237,14 @@ private fun DownloaderScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("zh_media_preferences", Context.MODE_PRIVATE) }
-    var themeName by remember { mutableStateOf(preferences.getString("theme", "clean") ?: "clean") }
+    val storedTheme = remember { preferences.getString("theme", "clean").orEmpty() }
+    var themeName by remember {
+        mutableStateOf(ThemePresets.firstOrNull { it.key == storedTheme }?.key ?: "clean")
+    }
+    val palette = remember(themeName) {
+        ThemePresets.firstOrNull { it.key == themeName } ?: ThemePresets.first()
+    }
     var showThemePicker by remember { mutableStateOf(false) }
-    val themeAccent = when (themeName) {
-        "sakura" -> Color(0xFFD76D9B)
-        "moonlight" -> Color(0xFF7888D8)
-        "cyber" -> Color(0xFF13AFA9)
-        "gothic" -> Color(0xFF9B79B8)
-        else -> BrandGreen
-    }
-    val themeCanvas = when (themeName) {
-        "sakura" -> Color(0xFFFFF3F8)
-        "moonlight" -> Color(0xFF171D36)
-        "cyber" -> Color(0xFF0C2029)
-        "gothic" -> Color(0xFF211A28)
-        else -> Canvas
-    }
-    val themeInk = if (themeName in listOf("moonlight", "cyber", "gothic")) Color(0xFFF1F0FA) else Ink
-    val themeMuted = if (themeName in listOf("moonlight", "cyber", "gothic")) Color(0xFFB8B9CC) else Muted
 
     val allItems = remember(result) {
         val array = result?.optJSONArray("items") ?: JSONArray()
@@ -250,7 +281,8 @@ private fun DownloaderScreen(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = themeCanvas) {
+    MaterialTheme(colorScheme = palette.toColorScheme()) {
+    Surface(Modifier.fillMaxSize(), color = palette.canvas) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -260,27 +292,27 @@ private fun DownloaderScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            modifier = Modifier.size(34.dp).background(BrandGreen, RoundedCornerShape(10.dp)),
+                            modifier = Modifier.size(34.dp).background(palette.accent, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) { Text("ZH", color = Color.White, fontWeight = FontWeight.ExtraBold) }
                         Spacer(Modifier.width(10.dp))
-                        Text("ZH MEDIA", color = themeAccent, fontWeight = FontWeight.ExtraBold)
+                        Text("ZH MEDIA", color = palette.accent, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { showThemePicker = true }) { Text("✦ 主题", color = themeAccent, fontWeight = FontWeight.Bold) }
+                        TextButton(onClick = { showThemePicker = true }) { Text("✦ 主题", color = palette.accent, fontWeight = FontWeight.Bold) }
                     }
-                    Text("媒体解析器", style = MaterialTheme.typography.headlineMedium, color = themeInk, fontWeight = FontWeight.Bold)
-                    Text("解析 · 预览 · 选择画质 · 保存", color = themeMuted, style = MaterialTheme.typography.bodyMedium)
+                    Text("媒体解析器", style = MaterialTheme.typography.headlineMedium, color = palette.ink, fontWeight = FontWeight.Bold)
+                    Text("解析 · 预览 · 选择画质 · 保存", color = palette.muted, style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("分享链接或分享文案", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("分享链接或分享文案", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = link,
@@ -295,10 +327,10 @@ private fun DownloaderScreen(
                                 }
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BrandGreen,
-                                unfocusedBorderColor = Color(0xFFD8E1E8),
-                                focusedContainerColor = Color(0xFFF7FAF8),
-                                unfocusedContainerColor = Color(0xFFF7FAF8)
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         )
                         Spacer(Modifier.height(10.dp))
@@ -335,20 +367,20 @@ private fun DownloaderScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (busy && downloadStatus.isNotBlank()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandGreen)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text(downloadStatus, color = Ink, style = MaterialTheme.typography.bodySmall)
+                            Text(downloadStatus, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.weight(1f))
-                            if (progressKnown) Text((downloadProgress * 100).toInt().toString() + "%", color = BrandGreen, fontWeight = FontWeight.Bold)
+                            if (progressKnown) Text((downloadProgress * 100).toInt().toString() + "%", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
                         LinearProgressIndicator(
                             progress = { if (progressKnown) downloadProgress else 0f },
                             modifier = Modifier.fillMaxWidth().height(7.dp),
-                            color = BrandGreen,
-                            trackColor = Color(0xFFDDE7E1)
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.outline
                         )
                     }
-                    Text(message, color = if (!busy && (message.contains("已保存") || message.contains("已分别保存"))) BrandGreen else Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(message, color = if (!busy && (message.contains("已保存") || message.contains("已分别保存"))) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -356,27 +388,27 @@ private fun DownloaderScreen(
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(data.optString("title", "解析结果"), style = MaterialTheme.typography.titleLarge, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(data.optString("title", "解析结果"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                             val meta = listOf(
                                 data.optString("uploader"),
                                 if (data.optInt("duration") > 0) "${data.optInt("duration")} 秒" else "",
                                 data.optString("platform")
                             ).filter { it.isNotBlank() }.joinToString(" · ")
-                            Text(meta.ifBlank { "${allItems.size} 项媒体" }, color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(meta.ifBlank { "${allItems.size} 项媒体" }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("${allItems.size} 项", color = BrandGreen, fontWeight = FontWeight.Bold)
+                        Text("${allItems.size} 项", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFFE8EEF2), RoundedCornerShape(13.dp)).padding(5.dp),
+                        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(13.dp)).padding(5.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         listOf("视频" to videoItems.size, "图片" to imageItems.size, "标题" to 0).forEach { (tab, count) ->
                             val active = activeTab == tab
                             Surface(
                                 modifier = Modifier.weight(1f).clickable { activeTab = tab },
-                                color = if (active) Color.White else Color.Transparent,
+                                color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
                                 shape = RoundedCornerShape(10.dp),
                                 shadowElevation = if (active) 1.dp else 0.dp
                             ) {
@@ -385,8 +417,8 @@ private fun DownloaderScreen(
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(tab, color = if (active) BrandGreen else Muted, fontWeight = FontWeight.Bold)
-                                    if (tab != "标题") Text("  $count", color = if (active) BrandGreen else Muted, style = MaterialTheme.typography.labelSmall)
+                                    Text(tab, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                                    if (tab != "标题") Text("  $count", color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -396,12 +428,12 @@ private fun DownloaderScreen(
                     item {
                         Card(
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text("作品标题", color = Muted, style = MaterialTheme.typography.labelMedium)
+                                Text("作品标题", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                                 Spacer(Modifier.height(8.dp))
-                                Text(data.optString("title", "平台没有提供标题"), color = Ink, style = MaterialTheme.typography.bodyLarge)
+                                Text(data.optString("title", "平台没有提供标题"), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                                 Spacer(Modifier.height(12.dp))
                                 OutlinedButton(onClick = { copyText(data.optString("title"), "作品标题") }) { Text("复制标题") }
                             }
@@ -409,8 +441,8 @@ private fun DownloaderScreen(
                     }
                 } else if (visibleItems.isEmpty()) {
                     item {
-                        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
-                            Text("当前作品没有${activeTab}内容。", Modifier.padding(20.dp), color = Muted)
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
+                            Text("当前作品没有${activeTab}内容。", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
@@ -421,7 +453,7 @@ private fun DownloaderScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("已选 $count 项", modifier = Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("已选 $count 项", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = {
                                 selectedMedia = if (count == visibleItems.size) emptySet()
                                     else visibleItems.mapIndexed { i, media -> media.optString("download_id").ifBlank { "item_$i" } }.toSet()
@@ -544,16 +576,15 @@ private fun DownloaderScreen(
     if (showThemePicker) {
         AlertDialog(
             onDismissRequest = { showThemePicker = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             title = { Text("选择视觉主题") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "clean" to "清爽实用",
-                        "sakura" to "樱花学园",
-                        "moonlight" to "月夜幻想",
-                        "cyber" to "赛博都市",
-                        "gothic" to "暗夜哥特"
-                    ).forEach { (key, label) ->
+                    ThemePresets.forEach { theme ->
+                        val key = theme.key
+                        val label = theme.label
                         val active = themeName == key
                         TextButton(
                             onClick = {
@@ -565,7 +596,7 @@ private fun DownloaderScreen(
                         ) {
                             Text(
                                 (if (active) "✓  " else "　 ") + label,
-                                color = if (active) themeAccent else MaterialTheme.colorScheme.onSurface
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -584,11 +615,11 @@ private fun DownloaderScreen(
         val selected = (selectedQualities[key] ?: 0).coerceIn(0, maxOf(0, formats.size - 1))
         ModalBottomSheet(
             onDismissRequest = { sourceItem = null },
-            containerColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.surface,
             dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFD4DCE4)) }
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-                Text("请选择视频源", Modifier.fillMaxWidth(), color = Ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("请选择视频源", Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 formats.forEachIndexed { index, format ->
                     val active = index == selected
@@ -599,16 +630,16 @@ private fun DownloaderScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("源${index + 1}（${qualityLabel(format)}）", color = if (active) BrandGreen else Ink, fontWeight = FontWeight.SemiBold)
-                            Text(if (qualityLabel(format) == "原视频") "平台提供的原始视频源" else "平台提供的媒体源", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("源${index + 1}（${qualityLabel(format)}）", color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                            Text(if (qualityLabel(format) == "原视频") "平台提供的原始视频源" else "平台提供的媒体源", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                         Text(
                             formatSize(format) + if (active) "  ← 当前选择" else "",
-                            color = if (active) BrandGreen else Ink,
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                         )
                     }
-                    if (index != formats.lastIndex) HorizontalDivider(color = Color(0xFFE9EDF1))
+                    if (index != formats.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { sourceItem = null }, modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp)) {
@@ -651,7 +682,7 @@ private fun MediaCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(13.dp)) {
@@ -660,14 +691,14 @@ private fun MediaCard(
                     checked = isSelected,
                     onCheckedChange = onToggleSelection,
                     enabled = !busy,
-                    colors = CheckboxDefaults.colors(checkedColor = BrandGreen)
+                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(typeLabel, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(typeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
-                Surface(color = Color(0xFFE8F7EF), shape = RoundedCornerShape(99.dp)) {
-                    Text(typeLabel, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = BrandGreen, style = MaterialTheme.typography.labelSmall)
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(99.dp)) {
+                    Text(typeLabel, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -676,8 +707,8 @@ private fun MediaCard(
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("清晰度：$quality", color = Ink, fontWeight = FontWeight.SemiBold)
-                        Text("体积：$size", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("清晰度：$quality", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                        Text("体积：$size", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(
                         onClick = onSelectSource,
@@ -687,7 +718,7 @@ private fun MediaCard(
                 }
             } else {
                 Spacer(Modifier.height(10.dp))
-                Text("原始媒体文件 · 大小以实际下载为准", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("原始媒体文件 · 大小以实际下载为准", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -720,6 +751,7 @@ private fun MediaCard(
                 }
             }
         }
+    }
     }
 }
 
@@ -764,12 +796,12 @@ private fun VideoPreview(url: String, poster: String, modifier: Modifier = Modif
             }
         )
     } else {
-        Box(modifier = modifier.background(Color(0xFFE9EEF2), RoundedCornerShape(13.dp))) {
+        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(13.dp))) {
             RemoteImage(poster, Modifier.fillMaxSize())
             Button(
                 onClick = { playing = true },
                 modifier = Modifier.align(Alignment.Center),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xE60BB86A)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = RoundedCornerShape(99.dp)
             ) { Text("▶ 预览视频", color = Color.White) }
         }
@@ -796,8 +828,8 @@ private fun RemoteImage(url: String, modifier: Modifier = Modifier) {
     if (bitmap != null) {
         Image(bitmap!!.asImageBitmap(), contentDescription = "媒体预览", modifier = modifier, contentScale = ContentScale.Fit)
     } else {
-        Box(modifier.background(Color(0xFFE9EEF2), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-            Text("媒体预览", color = Muted)
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+            Text("媒体预览", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
