@@ -530,6 +530,8 @@ function renderCategory(tab){
   $("titlePanel").hidden=tab!=="title";
   $("mediaWorkspace").hidden=tab==="title";
   if(tab==="title"){
+    $("emptyMedia").hidden=true;
+    state.items=[];
     $("titleText").textContent=state.data?.title||"平台没有提供作品标题。";
     return;
   }
