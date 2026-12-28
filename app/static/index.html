@@ -186,6 +186,19 @@ main{width:min(960px,calc(100% - 28px));margin:25px auto 48px}
 .empty-media{background:#fff;border:1px dashed #d8e0e8;color:#7b8898;text-align:center;padding:26px 14px;border-radius:15px;margin:12px 0}
 .title-copy:hover,.clear-link:hover,.source-open:hover{background:#e5f6ed}
 </style>
+<style>
+.web-password-modal{display:none;position:fixed;inset:0;z-index:10000;background:#14233799;align-items:center;justify-content:center;padding:20px}
+.web-password-modal.show{display:flex}
+.web-password-card{width:min(420px,100%);background:#fff;border:1px solid #e1e7ed;border-radius:20px;padding:22px;box-shadow:0 18px 60px #10243b35}
+.web-password-title{margin:0;color:#263449;font-size:19px;font-weight:800}
+.web-password-hint{margin:8px 0 16px;color:#7b8797;font-size:13px}
+.web-password-input{display:block;width:100%;height:48px;border:1px solid #d9e1e9;border-radius:12px;padding:0 13px;font:inherit;font-size:16px;outline:none}
+.web-password-input:focus{border-color:#0bb86a;box-shadow:0 0 0 3px #0bb86a18}
+.web-password-actions{display:flex;gap:9px;margin-top:16px}
+.web-password-actions button{flex:1;min-height:44px;border-radius:11px;font-weight:750}
+.web-password-cancel{background:#eef2f5;color:#526074}
+.web-password-submit{background:#0bb86a;color:white}
+</style>
 </head>
 <body>
 <header class="app-header">
@@ -237,6 +250,17 @@ main{width:min(960px,calc(100% - 28px));margin:25px auto 48px}
     <div id="sourceOptions"></div>
     <button id="sourceCancel" class="source-cancel" type="button">取消</button>
   </div>
+</div>
+<div id="webPasswordModal" class="web-password-modal" role="dialog" aria-modal="true" aria-labelledby="webPasswordTitle" aria-hidden="true">
+  <form id="webPasswordForm" class="web-password-card">
+    <h2 id="webPasswordTitle" class="web-password-title">下载验证</h2>
+    <p class="web-password-hint">请输入专属密码，通过验证后开始下载。</p>
+    <input id="webDownloadPassword" class="web-password-input" type="password" autocomplete="current-password" placeholder="输入下载密码" required>
+    <div class="web-password-actions">
+      <button id="webPasswordCancel" class="web-password-cancel" type="button">取消</button>
+      <button class="web-password-submit" type="submit">验证并下载</button>
+    </div>
+  </form>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -413,6 +437,34 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft")setIndex(state.index-1);
   if(e.key==="ArrowRight")setIndex(state.index+1);
 });
+function encodePasswordHeader(password){
+  const bytes=new TextEncoder().encode(password);let binary="";
+  for(const byte of bytes)binary+=String.fromCharCode(byte);
+  return btoa(binary);
+}
+function askWebDownloadPassword(){
+  return new Promise(resolve=>{
+    const modal=$("webPasswordModal"),form=$("webPasswordForm"),input=$("webDownloadPassword");
+    const cancel=$("webPasswordCancel");
+    let finished=false;
+    const finish=value=>{
+      if(finished)return;finished=true;
+      modal.classList.remove("show");modal.setAttribute("aria-hidden","true");
+      form.onsubmit=null;cancel.onclick=null;modal.onclick=null;
+      resolve(value);
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();const value=input.value;
+      if(!value){input.focus();return}
+      finish({"X-ZH-Web-Password":encodePasswordHeader(value)});
+      input.value="";
+    };
+    cancel.onclick=()=>finish(null);
+    modal.onclick=e=>{if(e.target===modal)finish(null)};
+    input.value="";modal.classList.add("show");modal.setAttribute("aria-hidden","false");
+    setTimeout(()=>input.focus(),30);
+  });
+}
 async function saveDownloadResponse(response,fallback="media"){
   const total=Number(response.headers.get("content-length")||0);
   const reader=response.body?.getReader();
@@ -445,16 +497,16 @@ async function saveDownloadResponse(response,fallback="media"){
     }catch{say("原图已保存，但实况动态片段不可用。")}
   }
 }
-async function downloadResource(downloadId, selectedIds=[]){
-  const query="/api/download?format_id="+encodeURIComponent(downloadId)+(selectedIds.length?"&selected="+encodeURIComponent(selectedIds.join(",")):"");
+async function downloadResource(downloadId, selectedIds=[], authHeaders={}){
+  const query="/api/web/download?format_id="+encodeURIComponent(downloadId)+(selectedIds.length?"&selected="+encodeURIComponent(selectedIds.join(",")):"");
   const response=await fetch(query,{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:state.url})
+    method:"POST",headers:{"Content-Type":"application/json",...authHeaders},body:JSON.stringify({url:state.url})
   });
-  if(!response.ok){let data={};try{data=await response.json()}catch{}throw new Error(data.detail||"下载失败");}
+  if(!response.ok){let data={};try{data=await response.json()}catch{}const error=new Error(data.detail||"下载失败");error.status=response.status;throw error;}
   await saveDownloadResponse(response,(state.data?.title||"media")+".bin");
 }
-async function downloadBundleJob(selectedIds=[],mode="selected"){
-  const create=await fetch("/api/download-job",{method:"POST",headers:{"Content-Type":"application/json"},
+async function downloadBundleJob(selectedIds=[],mode="selected",authHeaders={}){
+  const create=await fetch("/api/web/download-job",{method:"POST",headers:{"Content-Type":"application/json",...authHeaders},
     body:JSON.stringify({url:state.url,selected_ids:selectedIds,mode})});
   const created=await create.json();
   if(!create.ok)throw new Error(created.detail||"无法创建下载任务");
@@ -464,7 +516,7 @@ async function downloadBundleJob(selectedIds=[],mode="selected"){
   while(true){
     if(Date.now()>deadline)throw new Error("下载任务超过 15 分钟仍未完成，请检查链接或稍后重试。");
     await new Promise(resolve=>setTimeout(resolve,850));
-    const response=await fetch("/api/jobs/"+encodeURIComponent(jobId),{cache:"no-store"});
+    const response=await fetch("/api/web/jobs/"+encodeURIComponent(jobId),{cache:"no-store",headers:authHeaders});
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||"无法读取下载任务状态");
     job=data;
@@ -477,7 +529,7 @@ async function downloadBundleJob(selectedIds=[],mode="selected"){
     if(job.status==="failed")throw new Error(job.error||"打包失败");
     if(job.status==="completed")break;
   }
-  const file=await fetch("/api/jobs/"+encodeURIComponent(jobId)+"/file");
+  const file=await fetch("/api/web/jobs/"+encodeURIComponent(jobId)+"/file",{headers:authHeaders});
   if(!file.ok){let data={};try{data=await file.json()}catch{}throw new Error(data.detail||"打包文件获取失败");}
   await saveDownloadResponse(file,job.filename||"ZH_Media_Downloads.zip");
 }
@@ -490,7 +542,9 @@ $("downloadCurrent").onclick=async()=>{
   const button=$("downloadCurrent");button.disabled=true;
   say(item.media_type==="live_photo"?"正在合成并校验动态照片…":item.media_type==="live_photo_partial"?"正在保存 Live Photo 静态原图…":"正在准备文件并检查视频、音频轨道…");
   try{
-    await downloadResource(id);
+    const authHeaders=await askWebDownloadPassword();
+    if(!authHeaders){say("已取消下载。");return}
+    await downloadResource(id,[],authHeaders);
     say("文件已交给浏览器保存。")
   }
   catch(e){say(e.message)}
@@ -516,9 +570,11 @@ $("downloadSelected").onclick=async()=>{
   button.disabled=true;
   const ids=[...state.selected];let completed=0;const failures=[];
   try{
+    const authHeaders=await askWebDownloadPassword();
+    if(!authHeaders){say("已取消下载。");return}
     for(const id of ids){
-      try{await downloadResource(id);completed++;say("正在分别保存："+completed+"/"+ids.length+" 项");}
-      catch(e){failures.push(e.message||"下载失败");}
+      try{await downloadResource(id,[],authHeaders);completed++;say("正在分别保存："+completed+"/"+ids.length+" 项");}
+      catch(e){failures.push(e.message||"下载失败");if(e.status===403||e.status===429)break;}
       if(completed+failures.length<ids.length)await new Promise(resolve=>setTimeout(resolve,500));
     }
     say(failures.length?("已保存 "+completed+" 项，"+failures.length+" 项失败："+failures[0]):("已分别保存 "+completed+" 个文件，没有生成压缩包。"));
@@ -530,9 +586,11 @@ $("downloadAll").onclick=async()=>{
   const images=state.items.filter(x=>["image","animation","live_photo","live_photo_partial"].includes(x.media_type)&&x.download_id);
   let completed=0;const failures=[];
   try{
+    const authHeaders=await askWebDownloadPassword();
+    if(!authHeaders){say("已取消下载。");return}
     for(const item of images){
-      try{await downloadResource(item.download_id);completed++;say("正在分别保存图片："+completed+"/"+images.length+" 项");}
-      catch(e){failures.push(e.message||"下载失败");}
+      try{await downloadResource(item.download_id,[],authHeaders);completed++;say("正在分别保存图片："+completed+"/"+images.length+" 项");}
+      catch(e){failures.push(e.message||"下载失败");if(e.status===403||e.status===429)break;}
       if(completed+failures.length<images.length)await new Promise(resolve=>setTimeout(resolve,500));
     }
     say(failures.length?("已保存 "+completed+" 项，"+failures.length+" 项失败："+failures[0]):("已分别保存 "+completed+" 张图片，没有生成压缩包。"));
