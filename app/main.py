@@ -684,15 +684,17 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             if expected > 0 and total != expected:
                 raise RuntimeError("下载文件大小与服务器声明不一致。")
             streams = _probe_streams(raw)
-            if "video" in streams:
+            if "video" in streams and (chosen.get("has_audio") is not True or "audio" in streams):
                 return raw, "视频_" + str(index + 1) + ".mp4", "video/mp4", None
-            raise RuntimeError("所选资源缺少视频轨道。")
+            if "video" not in streams:
+                raise RuntimeError("所选资源缺少视频轨道。")
+            raise RuntimeError("该画质源包含音轨，但下载文件缺少音轨。")
         except Exception as direct_error:
             raw.unlink(missing_ok=True)
             # Never silently replace a user's selected quality with yt-dlp's
             # unrelated default-best format. A failed selection must fail loudly.
             raise RuntimeError(
-                "所选画质下载或音视频校验失败；为避免偷偷切换成其他清晰度，"
+                "所选画质下载或视频/音轨校验失败；为避免偷偷切换成其他清晰度，"
                 "已停止自动回退。请重新解析后重试，或选择其他可用档位。"
             ) from direct_error
 
