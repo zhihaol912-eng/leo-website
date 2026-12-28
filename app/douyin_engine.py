@@ -6,6 +6,8 @@ this module. Public posts only: no private/paid/DRM/access-control bypass.
 from __future__ import annotations
 
 import asyncio
+import requests
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
@@ -31,6 +33,64 @@ def _extractor(api_client: DouyinAPIClient):
         "video_quality": "highest"
     }.get(key, default))
     return instance
+
+
+def _probe_media_size(media: dict) -> int | None:
+    """Best-effort size probe; never guess when the CDN hides its length."""
+    url = media.get("url")
+    if not isinstance(url, str) or not url:
+        return None
+    headers = {"User-Agent": "Mozilla/5.0"}
+    headers.update(media.get("headers") or {})
+    try:
+        response = requests.head(url, headers=headers, timeout=(2.5, 3.5), allow_redirects=True)
+        try:
+            if response.status_code < 400:
+                value = response.headers.get("Content-Length")
+                if value and value.isdigit() and int(value) > 0:
+                    return int(value)
+                content_range = response.headers.get("Content-Range", "")
+                match = __import__("re").search(r"/(\\d+)$", content_range)
+                if match:
+                    return int(match.group(1))
+        finally:
+            response.close()
+    except requests.RequestException:
+        pass
+    try:
+        range_headers = dict(headers)
+        range_headers["Range"] = "bytes=0-0"
+        response = requests.get(url, headers=range_headers, timeout=(2.5, 3.5),
+                                allow_redirects=True, stream=True)
+        try:
+            content_range = response.headers.get("Content-Range", "")
+            match = __import__("re").search(r"/(\\d+)$", content_range)
+            if match:
+                return int(match.group(1))
+            value = response.headers.get("Content-Length")
+            if response.status_code == 200 and value and value.isdigit():
+                return int(value)
+        finally:
+            response.close()
+    except requests.RequestException:
+        pass
+    return None
+
+
+def _attach_sizes(formats: list[dict]) -> None:
+    # Keep parse latency bounded and avoid a request storm against the CDN.
+    candidates = [item for item in formats[:8] if not item.get("filesize")]
+    if not candidates:
+        return
+    with ThreadPoolExecutor(max_workers=min(4, len(candidates))) as pool:
+        futures = [(item, pool.submit(_probe_media_size, item)) for item in candidates]
+        for item, future in futures:
+            try:
+                size = future.result(timeout=7)
+                if size:
+                    item["filesize"] = size
+            except Exception:
+                continue
 
 
 def _video_formats(extractor, video: dict, aweme: dict) -> list[dict]:
@@ -94,7 +154,9 @@ def _video_formats(extractor, video: dict, aweme: dict) -> list[dict]:
         if item["url"] not in seen:
             unique.append(item)
             seen.add(item["url"])
-    return unique[:12]
+    result = unique[:12]
+    _attach_sizes(result)
+    return result
 
 
 def _image_urls(extractor, image_item: dict) -> list[str]:
@@ -181,7 +243,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                         "formats": [
                             {"format_id": "slide_" + str(index) + "_" + str(j),
                              "height": f.get("height") or None, "width": f.get("width") or None,
-                             "bitrate": f.get("bitrate") or None, "ext": "mp4",
+                             "bitrate": f.get("bitrate") or None, "filesize": f.get("filesize"), "ext": "mp4",
                              "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
                             for j, f in enumerate(formats)
                         ],
@@ -218,7 +280,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
         formats_public = [
             {"format_id": "slide_0_" + str(i), "height": f.get("height") or None,
              "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
-             "ext": "mp4", "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+             "filesize": f.get("filesize"), "ext": "mp4", "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
             for i, f in enumerate(top_formats)
         ]
         payload = {
