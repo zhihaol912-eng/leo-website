@@ -304,7 +304,21 @@ async function downloadResource(downloadId, selectedIds=[]){
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:state.url})
   });
   if(!response.ok){let data={};try{data=await response.json()}catch{}throw new Error(data.detail||"下载失败");}
-  const blob=await response.blob();const objectUrl=URL.createObjectURL(blob);
+  const total=Number(response.headers.get("content-length")||0);
+  const reader=response.body?.getReader();
+  let blob;
+  if(reader){
+    const chunks=[];let received=0;
+    while(true){
+      const part=await reader.read();if(part.done)break;
+      if(part.value){chunks.push(part.value);received+=part.value.length;
+        const percent=total>0?Math.min(99,Math.round(received/total*100)):0;
+        say(total>0?"正在接收打包文件… "+percent+"%（"+(received/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB）":"正在接收打包文件… "+(received/1048576).toFixed(1)+" MB");
+      }
+    }
+    blob=new Blob(chunks,{type:response.headers.get("content-type")||"application/octet-stream"});
+  }else{blob=await response.blob()}
+  const objectUrl=URL.createObjectURL(blob);
   const disposition=response.headers.get("content-disposition")||"";
   let filename="";
   const utf=disposition.match(/filename\*=UTF-8''([^;]+)/i);
