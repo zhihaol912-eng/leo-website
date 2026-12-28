@@ -372,9 +372,9 @@ def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, st
         raise RuntimeError("图片文件为空。")
     with partial.open("rb") as stream:
         signature = stream.read(16)
-    if signature.startswith(b"\\xff\\xd8\\xff"):
+    if signature.startswith(b"\xff\xd8\xff"):
         suffix = ".jpg"
-    elif signature.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    elif signature.startswith(b"\x89PNG\r\n\x1a\n"):
         suffix = ".png"
     elif signature.startswith((b"GIF87a", b"GIF89a")):
         suffix = ".gif"
