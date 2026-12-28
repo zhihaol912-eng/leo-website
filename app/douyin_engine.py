@@ -9,6 +9,7 @@ import asyncio
 import json
 import ipaddress
 import subprocess
+import threading
 import time
 import requests
 import aiohttp
@@ -126,28 +127,38 @@ def _probe_remote_video_metadata(url: str, headers: dict | None = None) -> dict:
         return {}
 
 
+_SIZE_PROBE_POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="zh-size-probe")
+_SIZE_PROBE_SLOTS = threading.BoundedSemaphore(24)
+
+
 def _attach_sizes(formats: list[dict]) -> None:
-    # Probe every displayed option so the source picker can show real sizes.
-    # Keep the wait bounded; if a CDN hides its length, the client displays "大小未知".
+    # Keep both active and queued probes bounded across concurrent parse requests.
+    # A probe that misses the short UI deadline may finish later, but cannot create
+    # an unbounded number of threads or per-request executors.
     candidates = [item for item in formats if not item.get("filesize")]
     if not candidates:
         return
-    pool = ThreadPoolExecutor(max_workers=min(6, len(candidates)))
-    futures = [(item, pool.submit(_probe_media_size, item)) for item in candidates]
+    futures = []
+    for item in candidates:
+        if not _SIZE_PROBE_SLOTS.acquire(blocking=False):
+            break
+        try:
+            future = _SIZE_PROBE_POOL.submit(_probe_media_size, item)
+            future.add_done_callback(lambda _future: _SIZE_PROBE_SLOTS.release())
+            futures.append((item, future))
+        except Exception:
+            _SIZE_PROBE_SLOTS.release()
     deadline = time.monotonic() + 2.5
-    try:
-        for item, future in futures:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            try:
-                size = future.result(timeout=remaining)
-                if size:
-                    item["filesize"] = size
-            except Exception:
-                continue
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+    for item, future in futures:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            size = future.result(timeout=remaining)
+            if size:
+                item["filesize"] = size
+        except Exception:
+            continue
 
 
 async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: bool = True, probe_original: bool = True) -> list[dict]:
@@ -283,7 +294,7 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
             seen.add(item["url"])
     result = unique[:12]
     if probe_size:
-        _attach_sizes(result)
+        await asyncio.to_thread(_attach_sizes, result)
     return result
 
 
