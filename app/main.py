@@ -71,7 +71,7 @@ def verify_web_download_password(encoded_password: str, request: Request) -> Non
         if len(recent) >= 5:
             _WEB_AUTH_FAILURES[client] = recent
             raise HTTPException(429, "密码尝试次数过多，请 10 分钟后再试。")
-        if not supplied or not secrets.compare_digest(supplied, expected):
+        if not supplied or not secrets.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
             recent.append(now)
             _WEB_AUTH_FAILURES[client] = recent
             raise HTTPException(403, "下载密码不正确。")
