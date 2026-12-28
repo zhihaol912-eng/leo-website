@@ -89,8 +89,8 @@ def _probe_remote_video_metadata(url: str, headers: dict | None = None) -> dict:
         return {}
     header_lines = []
     for key, value in (headers or {}).items():
-        if isinstance(key, str) and isinstance(value, str) and "\\r" not in key + value and "\\n" not in key + value:
-            header_lines.append(f"{key}: {value}\\r\\n")
+        if isinstance(key, str) and isinstance(value, str) and "\r" not in key + value and "\n" not in key + value:
+            header_lines.append(f"{key}: {value}\r\n")
     command = [
         "ffprobe", "-v", "error", "-select_streams", "v:0",
         "-show_entries", "stream=codec_name,width,height,r_frame_rate,bit_rate",
