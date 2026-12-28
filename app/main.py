@@ -369,7 +369,7 @@ def _download_image(url: str, target: Path, referer: str = "", progress_callback
         headers["Referer"] = referer
     partial = target.with_suffix(".part")
     try:
-        with requests.get(url, headers=headers, timeout=(8, 35), stream=True) as response:
+        with requests.get(url, headers=headers, timeout=(6, 20), stream=True) as response:
             response.raise_for_status()
             ctype = response.headers.get("content-type", "application/octet-stream").split(";")[0].lower()
             expected = int(response.headers.get("Content-Length") or 0)
@@ -441,7 +441,7 @@ def _download_live_photo_assets(
 
     image_path = None
     image_failures = []
-    for image_url in image_urls:
+    for image_url in image_urls[:3]:
         try:
             image_path, _, _ = _download_image(
                 image_url,
@@ -462,14 +462,14 @@ def _download_live_photo_assets(
     if 0 <= preferred_quality_index < len(ordered_formats):
         preferred = ordered_formats.pop(preferred_quality_index)
         ordered_formats.insert(0, preferred)
-    for quality_index, chosen in ordered_formats:
+    for quality_index, chosen in ordered_formats[:3]:
         media_url = chosen.get("url")
         if not media_url:
             continue
         headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}
         headers.update(chosen.get("headers") or {})
         try:
-            with requests.get(media_url, headers=headers, timeout=(10, 120), stream=True) as response:
+            with requests.get(media_url, headers=headers, timeout=(8, 30), stream=True) as response:
                 response.raise_for_status()
                 expected = int(response.headers.get("Content-Length") or 0)
                 total = 0
@@ -608,7 +608,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
         if isinstance(candidates, str):
             candidates = [candidates]
         failures = []
-        for candidate in candidates:
+        for candidate in candidates[:3]:
             try:
                 return _download_image(
                     candidate,
