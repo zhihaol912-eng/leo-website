@@ -636,7 +636,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             raise RuntimeError("视频项目编号无效。")
         path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"),
                                 progress_callback=progress_callback)
-        return path, path.name, "video/mp4", None, None
+        return path, path.name, "video/mp4", None
 
     if format_id.startswith("slide_") or kind in ("douyin-browser", "douyin-api"):
         parts = format_id.split("_")
@@ -698,7 +698,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
 
     path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"),
                             progress_callback=progress_callback)
-    return path, path.name, "video/mp4"
+    return path, path.name, "video/mp4", None
 
 
 def _bundle_download(
