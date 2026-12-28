@@ -6,6 +6,7 @@ this module. Public posts only: no private/paid/DRM/access-control bypass.
 from __future__ import annotations
 
 import asyncio
+import time
 import requests
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -43,7 +44,7 @@ def _probe_media_size(media: dict) -> int | None:
     headers = {"User-Agent": "Mozilla/5.0"}
     headers.update(media.get("headers") or {})
     try:
-        response = requests.head(url, headers=headers, timeout=(2.5, 3.5), allow_redirects=True)
+        response = requests.head(url, headers=headers, timeout=(1.0, 1.5), allow_redirects=True)
         try:
             if response.status_code < 400:
                 value = response.headers.get("Content-Length")
@@ -60,7 +61,7 @@ def _probe_media_size(media: dict) -> int | None:
     try:
         range_headers = dict(headers)
         range_headers["Range"] = "bytes=0-0"
-        response = requests.get(url, headers=range_headers, timeout=(2.5, 3.5),
+        response = requests.get(url, headers=range_headers, timeout=(1.0, 1.5),
                                 allow_redirects=True, stream=True)
         try:
             content_range = response.headers.get("Content-Range", "")
@@ -78,22 +79,29 @@ def _probe_media_size(media: dict) -> int | None:
 
 
 def _attach_sizes(formats: list[dict]) -> None:
-    # Keep parse latency bounded and avoid a request storm against the CDN.
-    candidates = [item for item in formats[:8] if not item.get("filesize")]
+    # Probe only the top few formats and never wait for the executor on parse return.
+    candidates = [item for item in formats[:3] if not item.get("filesize")]
     if not candidates:
         return
-    with ThreadPoolExecutor(max_workers=min(4, len(candidates))) as pool:
-        futures = [(item, pool.submit(_probe_media_size, item)) for item in candidates]
+    pool = ThreadPoolExecutor(max_workers=min(3, len(candidates)))
+    futures = [(item, pool.submit(_probe_media_size, item)) for item in candidates]
+    deadline = time.monotonic() + 1.25
+    try:
         for item, future in futures:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
             try:
-                size = future.result(timeout=7)
+                size = future.result(timeout=remaining)
                 if size:
                     item["filesize"] = size
             except Exception:
                 continue
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
-def _video_formats(extractor, video: dict, aweme: dict) -> list[dict]:
+def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: bool = True) -> list[dict]:
     if not isinstance(video, dict):
         return []
     formats: list[dict] = []
@@ -155,7 +163,8 @@ def _video_formats(extractor, video: dict, aweme: dict) -> list[dict]:
             unique.append(item)
             seen.add(item["url"])
     result = unique[:12]
-    _attach_sizes(result)
+    if probe_size:
+        _attach_sizes(result)
     return result
 
 
@@ -212,7 +221,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                 index = len(items)
                 image_candidates = _image_urls(extractor, source_item)
                 video_data = source_item.get("video") if isinstance(source_item.get("video"), dict) else {}
-                formats = _video_formats(extractor, video_data, detail) if video_data else []
+                formats = _video_formats(extractor, video_data, detail, probe_size=False) if video_data else []
                 # Preserve both a still image and its attached Live Photo video when
                 # the platform exposes both resources for the same gallery entry.
                 if image_candidates and formats:
@@ -246,9 +255,12 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                         image_kind = str(source_item.get("image_type") or source_item.get("format") or "").lower()
                         animation = path.endswith((".gif", ".apng")) or bool(source_item.get("is_animated")) or image_kind in ("gif", "animated")
                         image_index_in_feed = len(items)
+                        partial_live = str(source_item.get("live_photo_type") or source_item.get("livePhotoType") or "") == "1"
+                        media_type = "animation" if animation else ("live_photo_partial" if partial_live else "image")
+                        media_title = ("动图 " if animation else "实况照片（仅原图）" if partial_live else "图片 ") + str(image_index + 1)
                         items.append({
-                            "index": image_index_in_feed, "media_type": "animation" if animation else "image",
-                            "title": ("动图 " if animation else "图片 ") + str(image_index + 1),
+                            "index": image_index_in_feed, "media_type": media_type,
+                            "title": media_title,
                             "thumbnail": selected, "preview_url": selected,
                             "download_id": "image_" + str(image_index),
                         })
@@ -271,7 +283,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                         })
                         item_private.append({"index": index, "media_type": "video", "formats": formats})
             top_video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
-            top_formats = _video_formats(extractor, top_video, detail)
+            top_formats = _video_formats(extractor, top_video, detail, probe_size=False)
         else:
             video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
             top_formats = _video_formats(extractor, video, detail)
