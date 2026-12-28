@@ -79,13 +79,14 @@ def _probe_media_size(media: dict) -> int | None:
 
 
 def _attach_sizes(formats: list[dict]) -> None:
-    # Probe only the top few formats and never wait for the executor on parse return.
-    candidates = [item for item in formats[:3] if not item.get("filesize")]
+    # Probe every displayed option so the source picker can show real sizes.
+    # Keep the wait bounded; if a CDN hides its length, the client displays "大小未知".
+    candidates = [item for item in formats if not item.get("filesize")]
     if not candidates:
         return
-    pool = ThreadPoolExecutor(max_workers=min(3, len(candidates)))
+    pool = ThreadPoolExecutor(max_workers=min(6, len(candidates)))
     futures = [(item, pool.submit(_probe_media_size, item)) for item in candidates]
-    deadline = time.monotonic() + 1.25
+    deadline = time.monotonic() + 2.5
     try:
         for item, future in futures:
             remaining = deadline - time.monotonic()
@@ -244,7 +245,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                 index = len(items)
                 image_candidates = _image_urls(extractor, source_item)
                 video_data = source_item.get("video") if isinstance(source_item.get("video"), dict) else {}
-                formats = _video_formats(extractor, video_data, detail, probe_size=False) if video_data else []
+                formats = _video_formats(extractor, video_data, detail, probe_size=True) if video_data else []
                 # Preserve both a still image and its attached Live Photo video when
                 # the platform exposes both resources for the same gallery entry.
                 if image_candidates and formats:
@@ -263,7 +264,8 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                             {"format_id": "live_" + str(index) + "_" + str(j),
                              "height": f.get("height") or None, "width": f.get("width") or None,
                              "bitrate": f.get("bitrate") or None, "filesize": f.get("filesize"), "ext": "mp4",
-                             "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                             "is_original": bool(f.get("is_original")),
+                             "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
                             for j, f in enumerate(formats)
                         ],
                     })
@@ -300,13 +302,14 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                                 {"format_id": "slide_" + str(index) + "_" + str(j),
                                  "height": f.get("height") or None, "width": f.get("width") or None,
                                  "bitrate": f.get("bitrate") or None, "filesize": f.get("filesize"), "ext": "mp4",
-                                 "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                                 "is_original": bool(f.get("is_original")),
+                                 "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
                                 for j, f in enumerate(formats)
                             ],
                         })
                         item_private.append({"index": index, "media_type": "video", "formats": formats})
             top_video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
-            top_formats = _video_formats(extractor, top_video, detail, probe_size=False)
+            top_formats = _video_formats(extractor, top_video, detail, probe_size=True)
         else:
             video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
             top_formats = _video_formats(extractor, video, detail)
@@ -319,7 +322,8 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                     "formats": [
                         {"format_id": "slide_0_" + str(j), "height": f.get("height") or None,
                          "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
-                         "ext": "mp4", "filesize": f.get("filesize"), "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                         "ext": "mp4", "filesize": f.get("filesize"), "is_original": bool(f.get("is_original")),
+                         "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
                         for j, f in enumerate(top_formats)
                     ],
                 })
@@ -336,7 +340,8 @@ async def _resolve(url: str) -> tuple[dict, dict]:
         formats_public = [
             {"format_id": "slide_0_" + str(i), "height": f.get("height") or None,
              "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
-             "filesize": f.get("filesize"), "ext": "mp4", "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+             "filesize": f.get("filesize"), "ext": "mp4", "is_original": bool(f.get("is_original")),
+             "has_audio": None, "note": "原视频" if f.get("is_original") else (f.get("quality") or f.get("codec") or "")}
             for i, f in enumerate(top_formats)
         ]
         payload = {
