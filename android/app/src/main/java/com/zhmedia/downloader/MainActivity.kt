@@ -185,7 +185,14 @@ private fun DownloaderScreen(
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text(item.optString("title", "媒体 ${index + 1}"), style = MaterialTheme.typography.titleMedium)
-                                Text(if (type == "video") "视频" else if (type == "animation") "动图" else "图片", color = MaterialTheme.colorScheme.secondary)
+                                val typeLabel = when (type) {
+                                    "video" -> "视频"
+                                    "animation" -> "动图"
+                                    "live_photo" -> "Live Photo"
+                                    "live_photo_partial" -> "Live Photo · 仅原图"
+                                    else -> "图片"
+                                }
+                                Text(typeLabel, color = MaterialTheme.colorScheme.secondary)
                                 if (formats.length() > 0) {
                                     val options = (0 until formats.length()).map { formats.optJSONObject(it) ?: JSONObject() }
                                     val labels = options.map { f ->
