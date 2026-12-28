@@ -169,6 +169,7 @@ function extractUrl(raw){
 }
 function mediaKind(item){
   if(item.media_type==="live_photo")return "Live Photo";
+  if(item.media_type==="live_photo_partial")return "Live Photo · 仅原图";
   if(item.media_type==="live_photo")return "Live Photo";
   if(item.media_type==="video")return "视频";
   if(item.media_type==="animation")return "动图";
@@ -268,9 +269,10 @@ function renderControls(){
   }else {select.hidden=true;$("sourceCurrent").hidden=true}
   $("downloadTitle").textContent="下载当前"+mediaKind(item);
   if(item.media_type==="live_photo")$("sourceNote").textContent="已识别为 Live Photo：下载时会将静态原图和动态片段配对打包。";
+  if(item.media_type==="live_photo_partial")$("sourceNote").textContent="平台标记为 Live Photo，但没有返回可用的动态视频；当前只能保存静态原图，不会伪装成完整实况照片。";
   $("downloadKind").textContent=mediaKind(item);
   $("downloadCurrent").textContent="下载当前"+mediaKind(item);
-  $("downloadAll").hidden=!state.items.some(x=>["image","animation","live_photo"].includes(x.media_type));
+  $("downloadAll").hidden=!state.items.some(x=>["image","animation","live_photo","live_photo_partial"].includes(x.media_type));
 }
 function setIndex(next){
   if(!state.items.length)return;
@@ -339,8 +341,10 @@ async function downloadBundleJob(selectedIds=[],mode="selected"){
   const created=await create.json();
   if(!create.ok)throw new Error(created.detail||"无法创建下载任务");
   const jobId=created.job_id;
+  const deadline=Date.now()+15*60*1000;
   let job=null;
   while(true){
+    if(Date.now()>deadline)throw new Error("下载任务超过 15 分钟仍未完成，请检查链接或稍后重试。");
     await new Promise(resolve=>setTimeout(resolve,850));
     const response=await fetch("/api/jobs/"+encodeURIComponent(jobId),{cache:"no-store"});
     const data=await response.json();
@@ -364,7 +368,8 @@ $("downloadCurrent").onclick=async()=>{
       const base=id.split("_");id=base.length>=2?base[0]+"_"+base[1]+"_"+Math.max(0,formatOptions(item).findIndex(x=>x.format_id===fmt)):id;
     }else if(fmt!=="best")id=fmt;
   }
-  const button=$("downloadCurrent");button.disabled=true;say("正在准备文件并检查视频、音频轨道…");
+  const button=$("downloadCurrent");button.disabled=true;
+  say(item.media_type==="live_photo"?"正在准备 Live Photo 原图和动态片段…":item.media_type==="live_photo_partial"?"正在保存 Live Photo 静态原图…":"正在准备文件并检查视频、音频轨道…");
   try{await downloadResource(id);say("文件已交给浏览器保存。")}
   catch(e){say(e.message)}
   finally{button.disabled=false}
