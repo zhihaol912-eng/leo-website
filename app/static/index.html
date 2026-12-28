@@ -377,11 +377,11 @@ function renderControls(){
     updateSourceSummary(item,formats);
     select.onchange=()=>{state.formatByItem[item.download_id||String(state.index)]=select.value;updateSourceSummary(item,formats)};
   }else {select.hidden=true;$("sourceCurrent").hidden=true}
-  $("downloadTitle").textContent="下载当前"+mediaKind(item);
+  $("downloadTitle").textContent="保存当前"+mediaKind(item);
   if(item.media_type==="live_photo")$("sourceNote").textContent="已识别为 Live Photo：下载时会合成为一张可在支持的手机相册中播放的动态照片。";
   if(item.media_type==="live_photo_partial")$("sourceNote").textContent="平台标记为 Live Photo，但没有返回可用的动态视频；当前只能保存静态原图，不会伪装成完整实况照片。";
   $("downloadKind").textContent=mediaKind(item);
-  $("downloadCurrent").textContent="下载当前"+mediaKind(item);
+  $("downloadCurrent").textContent="保存"+mediaKind(item);
   $("downloadAll").hidden=!state.items.some(x=>["image","animation","live_photo","live_photo_partial"].includes(x.media_type));
 }
 function setIndex(next){
