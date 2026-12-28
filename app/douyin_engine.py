@@ -224,6 +224,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
         payload = {
             "platform": "douyin",
             "type": "slide" if is_gallery else "video",
+            "content_id": str(aweme_id),
             "title": (detail.get("desc") or "").strip() or "抖音公开内容",
             "uploader": author.get("nickname") or "",
             "duration": (int((detail.get("video") or {}).get("duration") or 0) // 1000)
