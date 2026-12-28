@@ -268,7 +268,7 @@ function renderControls(){
     select.onchange=()=>{state.formatByItem[state.index]=select.value;updateSourceSummary(item,formats)};
   }else {select.hidden=true;$("sourceCurrent").hidden=true}
   $("downloadTitle").textContent="下载当前"+mediaKind(item);
-  if(item.media_type==="live_photo")$("sourceNote").textContent="已识别为 Live Photo：下载时会将静态原图和动态片段配对打包。";
+  if(item.media_type==="live_photo")$("sourceNote").textContent="已识别为 Live Photo：下载时会合成为一张可在支持的手机相册中播放的动态照片。";
   if(item.media_type==="live_photo_partial")$("sourceNote").textContent="平台标记为 Live Photo，但没有返回可用的动态视频；当前只能保存静态原图，不会伪装成完整实况照片。";
   $("downloadKind").textContent=mediaKind(item);
   $("downloadCurrent").textContent="下载当前"+mediaKind(item);
@@ -374,7 +374,7 @@ $("downloadCurrent").onclick=async()=>{
     }else if(fmt!=="best")id=fmt;
   }
   const button=$("downloadCurrent");button.disabled=true;
-  say(item.media_type==="live_photo"?"正在准备 Live Photo 原图和动态片段…":item.media_type==="live_photo_partial"?"正在保存 Live Photo 静态原图…":"正在准备文件并检查视频、音频轨道…");
+  say(item.media_type==="live_photo"?"正在合成并校验动态照片…":item.media_type==="live_photo_partial"?"正在保存 Live Photo 静态原图…":"正在准备文件并检查视频、音频轨道…");
   try{
     if(item.media_type==="live_photo")await downloadBundleJob([id],"selected");
     else await downloadResource(id);
