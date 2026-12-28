@@ -168,6 +168,7 @@ function extractUrl(raw){
   return douyin||clean[0]||"";
 }
 function mediaKind(item){
+  if(item.media_type==="live_photo")return "Live Photo";
   if(item.media_type==="video")return "视频";
   if(item.media_type==="animation")return "动图";
   return "图片";
@@ -265,6 +266,7 @@ function renderControls(){
     select.onchange=()=>{state.formatByItem[state.index]=select.value;updateSourceSummary(item,formats)};
   }else {select.hidden=true;$("sourceCurrent").hidden=true}
   $("downloadTitle").textContent="下载当前"+mediaKind(item);
+  if(item.media_type==="live_photo")$("sourceNote").textContent="已识别为 Live Photo：下载时会将静态原图和动态片段配对打包。";
   $("downloadKind").textContent=mediaKind(item);
   $("downloadCurrent").textContent="下载当前"+mediaKind(item);
   $("downloadAll").hidden=!state.items.some(x=>["image","animation"].includes(x.media_type));
