@@ -392,6 +392,33 @@ def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, st
     partial.replace(output)
     return output, output.name, ctype
 
+def _download_live_photo_assets(index: int, url: str, private: dict, output_dir: Path) -> tuple[Path, Path]:
+    entry = next((x for x in (private.get("items") or [])
+                  if x.get("index") == index and x.get("media_type") == "live_photo"), None)
+    if not entry or not entry.get("image_url") or not entry.get("formats"):
+        raise RuntimeError("实况照片资源已过期，请重新解析。")
+    image_path, _, _ = _download_image(entry["image_url"], output_dir / "实况照片原图",
+                                       "https://www.douyin.com/" if is_douyin(url) else url)
+    chosen = entry["formats"][0]
+    video_path = output_dir / "实况照片动态片段.mp4"
+    headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}
+    headers.update(chosen.get("headers") or {})
+    try:
+        with requests.get(chosen["url"], headers=headers, timeout=(10, 120), stream=True) as response:
+            response.raise_for_status()
+            with video_path.open("wb") as stream:
+                for chunk in response.iter_content(1024 * 512):
+                    if chunk:
+                        stream.write(chunk)
+        if "video" not in _probe_streams(video_path):
+            raise RuntimeError("动态片段缺少视频轨道。")
+    except Exception:
+        image_path.unlink(missing_ok=True)
+        video_path.unlink(missing_ok=True)
+        raise RuntimeError("实况照片动态片段下载失败，请重新解析后重试。")
+    return image_path, video_path
+
+
 def _download_gallery_zip(urls: list[str], output_dir: Path, referer: str = "") -> Path:
     if not urls:
         raise RuntimeError("没有可打包的媒体项目。")
@@ -463,6 +490,18 @@ def parse(body: LinkIn):
 
 def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[Path, str, str]:
     kind = private.get("kind")
+    if format_id.startswith("live_"):
+        try:
+            index = int(format_id.split("_", 1)[1])
+        except (ValueError, IndexError):
+            raise RuntimeError("实况照片项目编号无效。")
+        image_path, video_path = _download_live_photo_assets(index, url, private, tmp)
+        zip_path = tmp / "实况照片.zip"
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.write(image_path, "实况照片原图" + image_path.suffix)
+            archive.write(video_path, "实况照片动态片段.mp4")
+        return zip_path, "实况照片.zip", "application/zip"
+
     if format_id.startswith(("gallery_", "image_")):
         urls = private.get("urls") or private.get("image_urls") or []
         try:
@@ -547,6 +586,15 @@ def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: 
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
         for number, item_id in enumerate(selected_ids, start=1):
             item = item_map[item_id]
+            if item.get("media_type") == "live_photo" and item_id.startswith("live_"):
+                try:
+                    live_index = int(item_id.split("_", 1)[1])
+                except (ValueError, IndexError):
+                    raise RuntimeError("实况照片项目编号无效。")
+                image_path, video_path = _download_live_photo_assets(live_index, url, private, tmp / ("item_" + str(number)))
+                archive.write(image_path, str(number).zfill(2) + "_实况照片原图" + image_path.suffix)
+                archive.write(video_path, str(number).zfill(2) + "_实况照片动态片段.mp4")
+                continue
             download_id = item_id + "_0" if item_id.startswith("slide_") and item.get("media_type") == "video" else item_id
             item_dir = tmp / ("item_" + str(number))
             item_dir.mkdir(parents=True, exist_ok=True)
