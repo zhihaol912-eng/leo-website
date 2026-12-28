@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DownloaderScreen(
     initialText: String,
@@ -203,7 +204,7 @@ private fun DownloaderScreen(
         } else {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
-            message = "$label已复制。"
+            message = "${label}已复制。"
         }
     }
 
