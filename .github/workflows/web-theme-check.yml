@@ -30,12 +30,12 @@ jobs:
           const fs = require("node:fs");
           const { spawnSync } = require("node:child_process");
           const html = fs.readFileSync("app/static/index.html", "utf8");
-          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+          const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
             .map(match => match[1])
             .filter(script => script.trim());
           if (!scripts.length) throw new Error("No inline JavaScript found.");
           scripts.forEach((script, index) => {
-            const file = `/tmp/zh-media-inline-${index}.js`;
+            const file = "/tmp/zh-media-inline-" + index + ".js";
             fs.writeFileSync(file, script);
             const check = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
             if (check.status !== 0) {
@@ -45,12 +45,12 @@ jobs:
           });
           const themes = ["clean", "sakura", "moonlight", "cyber", "gothic", "sky", "cafe", "twilight"];
           for (const theme of themes) {
-            if (!html.includes(`data-theme-choice="${theme}"`)) {
-              throw new Error(`Theme picker is missing ${theme}.`);
+            if (!html.includes('data-theme-choice="' + theme + '"')) {
+              throw new Error("Theme picker is missing " + theme + ".");
             }
-            if (!html.includes(`${theme}:{label:`)) {
-              throw new Error(`Theme registry is missing ${theme}.`);
+            if (!html.includes(theme + ":{label:")) {
+              throw new Error("Theme registry is missing " + theme + ".");
             }
           }
-          console.log(`Validated ${scripts.length} inline script(s) and ${themes.length} registered themes.`);
+          console.log("Validated " + scripts.length + " inline script(s) and " + themes.length + " registered themes.");
           NODE
