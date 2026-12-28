@@ -140,7 +140,7 @@ def parse_douyin_browser(url):
                 choices = item.get("image_urls") or ([item.get("cover")] if item.get("cover") else [])
                 if choices:
                     image_index = len(image_urls)
-                    image_urls.append(choices[0])
+                    image_urls.append(choices)
             video_formats = item.get("formats") or []
             if kind == "video" and not video_formats and i == 0:
                 video_formats = data.get("formats") or []
