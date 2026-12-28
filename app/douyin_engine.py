@@ -31,6 +31,8 @@ def _extractor(api_client: DouyinAPIClient):
     # fallback without constructing its full filesystem/queue/transcription stack.
     instance = _MediaExtractor.__new__(_MediaExtractor)
     instance.api_client = api_client
+    instance._download_error_log_count = 0
+    instance._download_error_log_limit = 5
     instance.config = SimpleNamespace(get=lambda key, default=None: {
         "video_quality": "original"
     }.get(key, default))
@@ -124,7 +126,6 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
                         video_aweme, candidates, session, choice=choice
                     )
                 if choice.source_first and promoted and promoted[0] != candidates[0]:
-                    selected = extractor._pick_preferred_play_addr(video, "highest") or {}
                     formats.append({
                         "url": promoted[0][0],
                         "headers": promoted[0][1],
