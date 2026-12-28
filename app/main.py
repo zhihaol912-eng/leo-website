@@ -591,7 +591,9 @@ def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: 
                     live_index = int(item_id.split("_", 1)[1])
                 except (ValueError, IndexError):
                     raise RuntimeError("实况照片项目编号无效。")
-                image_path, video_path = _download_live_photo_assets(live_index, url, private, tmp / ("item_" + str(number)))
+                live_dir = tmp / ("item_" + str(number))
+                live_dir.mkdir(parents=True, exist_ok=True)
+                image_path, video_path = _download_live_photo_assets(live_index, url, private, live_dir)
                 archive.write(image_path, str(number).zfill(2) + "_实况照片原图" + image_path.suffix)
                 archive.write(video_path, str(number).zfill(2) + "_实况照片动态片段.mp4")
                 continue
