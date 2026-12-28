@@ -169,6 +169,7 @@ function extractUrl(raw){
 }
 function mediaKind(item){
   if(item.media_type==="live_photo")return "Live Photo";
+  if(item.media_type==="live_photo")return "Live Photo";
   if(item.media_type==="video")return "视频";
   if(item.media_type==="animation")return "动图";
   return "图片";
@@ -186,10 +187,10 @@ function createSlide(item,index){
   const slide=document.createElement("article");slide.className="slide";
   const tag=document.createElement("span");tag.className="media-tag";tag.textContent=mediaKind(item)+" "+(index+1);slide.append(tag);
   const url=item.preview_url||item.thumbnail;
-  if(item.media_type==="video" && item.preview_url){
+  if((item.media_type==="video" && item.preview_url) || (item.media_type==="live_photo" && item.live_video_preview)){
     const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";
     if(item.thumbnail)video.poster=item.thumbnail;
-    const source=document.createElement("source");source.src=item.preview_url;video.append(source);
+    const source=document.createElement("source");source.src=item.media_type==="live_photo"?item.live_video_preview:item.preview_url;video.append(source);
     video.addEventListener("error",()=>{video.remove();const fallback=document.createElement("img");fallback.src=item.thumbnail||"";fallback.alt="视频预览";slide.append(fallback);});
     slide.append(video);
   }else if(url){
@@ -269,7 +270,7 @@ function renderControls(){
   if(item.media_type==="live_photo")$("sourceNote").textContent="已识别为 Live Photo：下载时会将静态原图和动态片段配对打包。";
   $("downloadKind").textContent=mediaKind(item);
   $("downloadCurrent").textContent="下载当前"+mediaKind(item);
-  $("downloadAll").hidden=!state.items.some(x=>["image","animation"].includes(x.media_type));
+  $("downloadAll").hidden=!state.items.some(x=>["image","animation","live_photo"].includes(x.media_type));
 }
 function setIndex(next){
   if(!state.items.length)return;
@@ -300,12 +301,7 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft")setIndex(state.index-1);
   if(e.key==="ArrowRight")setIndex(state.index+1);
 });
-async function downloadResource(downloadId, selectedIds=[]){
-  const query="/api/download?format_id="+encodeURIComponent(downloadId)+(selectedIds.length?"&selected="+encodeURIComponent(selectedIds.join(",")):"");
-  const response=await fetch(query,{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:state.url})
-  });
-  if(!response.ok){let data={};try{data=await response.json()}catch{}throw new Error(data.detail||"下载失败");}
+async function saveDownloadResponse(response,fallback="media"){
   const total=Number(response.headers.get("content-length")||0);
   const reader=response.body?.getReader();
   let blob;
@@ -315,7 +311,7 @@ async function downloadResource(downloadId, selectedIds=[]){
       const part=await reader.read();if(part.done)break;
       if(part.value){chunks.push(part.value);received+=part.value.length;
         const percent=total>0?Math.min(99,Math.round(received/total*100)):0;
-        say(total>0?"正在接收打包文件… "+percent+"%（"+(received/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB）":"正在接收打包文件… "+(received/1048576).toFixed(1)+" MB");
+        say(total>0?"正在接收文件… "+percent+"%（"+(received/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB）":"正在接收文件… "+(received/1048576).toFixed(1)+" MB");
       }
     }
     blob=new Blob(chunks,{type:response.headers.get("content-type")||"application/octet-stream"});
@@ -326,10 +322,39 @@ async function downloadResource(downloadId, selectedIds=[]){
   const utf=disposition.match(/filename\*=UTF-8''([^;]+)/i);
   const plain=disposition.match(/filename="?([^";]+)"?/i);
   try{filename=utf?decodeURIComponent(utf[1]):(plain?plain[1]:"")}catch{}
-  const fallback=(state.data?.title||"media").replace(/[\\\/ :*?"<>|]/g,"_").replace(/ /g,"_").slice(0,80);
   const anchor=document.createElement("a");anchor.href=objectUrl;anchor.download=filename||fallback;
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
 }
+async function downloadResource(downloadId, selectedIds=[]){
+  const query="/api/download?format_id="+encodeURIComponent(downloadId)+(selectedIds.length?"&selected="+encodeURIComponent(selectedIds.join(",")):"");
+  const response=await fetch(query,{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:state.url})
+  });
+  if(!response.ok){let data={};try{data=await response.json()}catch{}throw new Error(data.detail||"下载失败");}
+  await saveDownloadResponse(response,(state.data?.title||"media")+".bin");
+}
+async function downloadBundleJob(selectedIds=[],mode="selected"){
+  const create=await fetch("/api/download-job",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({url:state.url,selected_ids:selectedIds,mode})});
+  const created=await create.json();
+  if(!create.ok)throw new Error(created.detail||"无法创建下载任务");
+  const jobId=created.job_id;
+  let job=null;
+  while(true){
+    await new Promise(resolve=>setTimeout(resolve,850));
+    const response=await fetch("/api/jobs/"+encodeURIComponent(jobId),{cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||"无法读取下载任务状态");
+    job=data;
+    say((job.message||"正在准备下载…")+(job.status==="completed"?"":" · "+(job.progress||0)+"%"));
+    if(job.status==="failed")throw new Error(job.error||"打包失败");
+    if(job.status==="completed")break;
+  }
+  const file=await fetch("/api/jobs/"+encodeURIComponent(jobId)+"/file");
+  if(!file.ok){let data={};try{data=await file.json()}catch{}throw new Error(data.detail||"打包文件获取失败");}
+  await saveDownloadResponse(file,job.filename||"ZH_Media_Downloads.zip");
+}
+
 $("downloadCurrent").onclick=async()=>{
   const item=state.items[state.index];if(!item)return;
   let id=item.download_id||"best";
@@ -362,13 +387,13 @@ $("selectAll").onclick=()=>{
 $("downloadSelected").onclick=async()=>{
   const button=$("downloadSelected");if(!state.selected.size)return;
   button.disabled=true;say("正在打包所选媒体，请勿关闭页面…");
-  try{await downloadResource("bundle",[...state.selected]);say("所选媒体打包完成，已交给浏览器保存。")}
+  try{await downloadBundleJob([...state.selected],"selected");say("所选媒体打包完成，已交给浏览器保存。")}
   catch(e){say(e.message)}
   finally{updateSelection()}
 };
 $("downloadAll").onclick=async()=>{
   const button=$("downloadAll");button.disabled=true;say("正在打包图片和动图…");
-  try{await downloadResource("all_images");say("媒体合集已开始下载。")}
+  try{await downloadBundleJob([],"all_images");say("媒体合集已开始下载。")}
   catch(e){say(e.message)}
   finally{button.disabled=false}
 };
