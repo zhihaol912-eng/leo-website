@@ -171,6 +171,7 @@ private fun DownloaderScreen(
     var activeTab by remember { mutableStateOf("视频") }
     var sourceItem by remember { mutableStateOf<JSONObject?>(null) }
     val selectedQualities = remember { mutableStateMapOf<String, Int>() }
+    var selectedMedia by remember { mutableStateOf(setOf<String>()) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -194,6 +195,7 @@ private fun DownloaderScreen(
     LaunchedEffect(result) {
         if (result != null) {
             selectedQualities.clear()
+            selectedMedia = emptySet()
             activeTab = if (videoItems.isNotEmpty()) "视频" else if (imageItems.isNotEmpty()) "图片" else "标题"
         }
     }
@@ -353,6 +355,61 @@ private fun DownloaderScreen(
                         }
                     }
                 } else {
+                    item {
+                        val count = selectedMedia.size
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("已选 $count 项", modifier = Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                selectedMedia = if (count == visibleItems.size) emptySet()
+                                    else visibleItems.mapIndexed { i, media -> media.optString("download_id").ifBlank { "item_$i" } }.toSet()
+                            }, enabled = !busy) {
+                                Text(if (count == visibleItems.size && count > 0) "取消全选" else "全选")
+                            }
+                            Button(
+                                enabled = !busy && count > 0,
+                                onClick = {
+                                    val tasks = visibleItems.mapIndexedNotNull { i, media ->
+                                        val mediaKey = media.optString("download_id").ifBlank { "item_$i" }
+                                        if (mediaKey !in selectedMedia) null else {
+                                            val mediaFormats = formatsFor(media, data, i)
+                                            val qualityIndex = (selectedQualities[mediaKey] ?: 0).coerceIn(0, maxOf(0, mediaFormats.size - 1))
+                                            val format = mediaFormats.getOrNull(qualityIndex)
+                                            val type = media.optString("media_type")
+                                            val base = media.optString("download_id", "best")
+                                            val formatId = format?.optString("format_id").orEmpty().ifBlank {
+                                                if (type == "live_photo" && base.startsWith("live_")) "${base}_${qualityIndex}" else base
+                                            }
+                                            formatId
+                                        }
+                                    }
+                                    scope.launch {
+                                        busy = true
+                                        var completed = 0
+                                        val failures = mutableListOf<String>()
+                                        try {
+                                            tasks.forEachIndexed { taskIndex, formatId ->
+                                                message = "正在分别保存第 ${taskIndex + 1}/${tasks.size} 项…"
+                                                try {
+                                                    onDownload(link, formatId)
+                                                    completed++
+                                                } catch (e: Exception) {
+                                                    failures += e.message ?: "下载失败"
+                                                }
+                                            }
+                                            message = if (failures.isEmpty()) "已分别保存 $completed 个文件到手机「下载」目录，没有生成 ZIP。"
+                                                else "已保存 $completed 项，另有 ${failures.size} 项失败：${failures.first()}"
+                                            if (failures.isEmpty()) selectedMedia = emptySet()
+                                        } finally { busy = false }
+                                    }
+                                },
+                                shape = RoundedCornerShape(11.dp)
+                            ) { Text("分别下载") }
+                        }
+                    }
                     itemsIndexed(visibleItems, key = { _, item -> item.optString("download_id") + item.optString("media_type") }) { index, item ->
                         val key = item.optString("download_id").ifBlank { "item_$index" }
                         val formats = formatsFor(item, data, index)
@@ -364,6 +421,10 @@ private fun DownloaderScreen(
                             formats = formats,
                             selectedQuality = selected,
                             busy = busy,
+                            isSelected = key in selectedMedia,
+                            onToggleSelection = { checked ->
+                                selectedMedia = if (checked) selectedMedia + key else selectedMedia - key
+                            },
                             onSelectSource = { sourceItem = item },
                             onQualityChange = { selectedQualities[key] = it },
                             onCopyLink = { copyText(link, "分享链接") },
@@ -433,6 +494,8 @@ private fun MediaCard(
     formats: List<JSONObject>,
     selectedQuality: Int,
     busy: Boolean,
+    isSelected: Boolean,
+    onToggleSelection: (Boolean) -> Unit,
     onSelectSource: () -> Unit,
     onQualityChange: (Int) -> Unit,
     onCopyLink: () -> Unit,
@@ -460,6 +523,12 @@ private fun MediaCard(
     ) {
         Column(Modifier.fillMaxWidth().padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = onToggleSelection,
+                    enabled = !busy,
+                    colors = CheckboxDefaults.colors(checkedColor = BrandGreen)
+                )
                 Column(Modifier.weight(1f)) {
                     Text(title, color = Ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(typeLabel, color = Muted, style = MaterialTheme.typography.bodySmall)
