@@ -648,6 +648,7 @@ private fun DownloaderScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -751,7 +752,6 @@ private fun MediaCard(
                 }
             }
         }
-    }
     }
 }
 
