@@ -218,13 +218,13 @@ main{width:min(960px,calc(100% - 28px));margin:25px auto 48px}
           <button id="nextBtn" class="arrow right" aria-label="下一个媒体">›</button>
         </div>
         <div class="carousel-meta"><span id="currentLabel">1 / 1</span><span>左右滑动切换媒体</span></div>
-        <div class="selection-tools"><span id="selectedCount">已选 0 项</span><button id="selectAll" class="mini-action" type="button">全选</button><button id="downloadSelected" class="mini-action primary-mini" type="button" disabled>打包下载已选</button></div>
+        <div class="selection-tools"><span id="selectedCount">已选 0 项</span><button id="selectAll" class="mini-action" type="button">全选</button><button id="downloadSelected" class="mini-action primary-mini" type="button" disabled>分别下载已选</button></div>
         <div id="thumbs" class="thumbs"></div>
         <div class="download-panel">
           <div class="download-row"><span id="downloadTitle" class="download-title">保存当前媒体</span><span id="downloadKind" class="count">视频</span></div>
           <select id="quality" class="quality" aria-label="选择视频画质" hidden></select>
           <div id="sourceCurrent" class="source-current" hidden><span id="sourceSummary" class="source-summary">当前视频源</span><button id="sourceOpen" class="source-open" type="button">切换视频源 ⇄</button></div>
-          <div class="actions"><button id="copyLink" class="action secondary" type="button">复制分享链接</button><button id="downloadCurrent" class="action">保存当前媒体</button><button id="downloadAll" class="action secondary" hidden>打包下载图片</button></div>
+          <div class="actions"><button id="copyLink" class="action secondary" type="button">复制分享链接</button><button id="downloadCurrent" class="action">保存当前媒体</button><button id="downloadAll" class="action secondary" hidden>分别保存图片</button></div>
         </div>
         <p id="sourceNote" class="note"></p>
       </div>
@@ -505,15 +505,30 @@ $("selectAll").onclick=()=>{
 };
 $("downloadSelected").onclick=async()=>{
   const button=$("downloadSelected");if(!state.selected.size)return;
-  button.disabled=true;say("正在打包所选媒体，请勿关闭页面…");
-  try{await downloadBundleJob([...state.selected],"selected");say("所选媒体打包完成，已交给浏览器保存。")}
-  catch(e){say(e.message)}
+  button.disabled=true;
+  const ids=[...state.selected];let completed=0;const failures=[];
+  try{
+    for(const id of ids){
+      try{await downloadResource(id);completed++;say("正在分别保存："+completed+"/"+ids.length+" 项");}
+      catch(e){failures.push(e.message||"下载失败");}
+      if(completed+failures.length<ids.length)await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    say(failures.length?("已保存 "+completed+" 项，"+failures.length+" 项失败："+failures[0]):("已分别保存 "+completed+" 个文件，没有生成压缩包。"));
+  }catch(e){say(e.message)}
   finally{updateSelection()}
 };
 $("downloadAll").onclick=async()=>{
-  const button=$("downloadAll");button.disabled=true;say("正在打包图片和动图…");
-  try{await downloadBundleJob([],"all_images");say("媒体合集已开始下载。")}
-  catch(e){say(e.message)}
+  const button=$("downloadAll");button.disabled=true;
+  const images=state.items.filter(x=>["image","animation","live_photo","live_photo_partial"].includes(x.media_type)&&x.download_id);
+  let completed=0;const failures=[];
+  try{
+    for(const item of images){
+      try{await downloadResource(item.download_id);completed++;say("正在分别保存图片："+completed+"/"+images.length+" 项");}
+      catch(e){failures.push(e.message||"下载失败");}
+      if(completed+failures.length<images.length)await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    say(failures.length?("已保存 "+completed+" 项，"+failures.length+" 项失败："+failures[0]):("已分别保存 "+completed+" 张图片，没有生成压缩包。"));
+  }catch(e){say(e.message)}
   finally{button.disabled=false}
 };
 function categoryItems(tab){
