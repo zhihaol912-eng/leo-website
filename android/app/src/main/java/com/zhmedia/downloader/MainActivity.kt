@@ -1,33 +1,52 @@
 package com.zhmedia.downloader
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
-import android.webkit.URLUtil
+import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
 private const val API_BASE = "https://zh-private-space-production.up.railway.app"
+private val BrandGreen = Color(0xFF0BB86A)
+private val Ink = Color(0xFF263548)
+private val Muted = Color(0xFF778496)
+private val Canvas = Color(0xFFF2F5F8)
 
 class MainActivity : ComponentActivity() {
     private var sharedText by mutableStateOf("")
@@ -37,11 +56,16 @@ class MainActivity : ComponentActivity() {
         acceptShare(intent)
         setContent {
             val light = lightColorScheme(
-                primary = Color(0xFF465365), onPrimary = Color(0xFFFFFFFF),
-                background = Color(0xFFF2F4F7), surface = Color(0xFFFFFFFF),
-                onBackground = Color(0xFF252C36), onSurface = Color(0xFF252C36),
-                secondary = Color(0xFF687588), surfaceVariant = Color(0xFFE9EDF2),
-                onSurfaceVariant = Color(0xFF536174), outline = Color(0xFFD5DDE7)
+                primary = BrandGreen,
+                onPrimary = Color.White,
+                background = Canvas,
+                surface = Color.White,
+                onBackground = Ink,
+                onSurface = Ink,
+                secondary = Muted,
+                surfaceVariant = Color(0xFFEAF0F4),
+                onSurfaceVariant = Color(0xFF59687B),
+                outline = Color(0xFFD9E1E8)
             )
             MaterialTheme(colorScheme = light) {
                 DownloaderScreen(
@@ -75,9 +99,10 @@ class MainActivity : ComponentActivity() {
         }
         try {
             connection.outputStream.use { it.write(JSONObject().put("url", link).toString().toByteArray()) }
-            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream.bufferedReader().use { it.readText() }
-            if (connection.responseCode !in 200..299) {
+            if (status !in 200..299) {
                 throw IllegalStateException(JSONObject(body).optString("detail", "解析失败"))
             }
             JSONObject(body)
@@ -97,7 +122,10 @@ class MainActivity : ComponentActivity() {
             connection.outputStream.use { it.write(JSONObject().put("url", link).toString().toByteArray()) }
             if (connection.responseCode !in 200..299) {
                 val message = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw IllegalStateException(runCatching { JSONObject(message).optString("detail") }.getOrNull().orEmpty().ifBlank { "下载失败" })
+                throw IllegalStateException(
+                    runCatching { JSONObject(message).optString("detail") }.getOrNull()
+                        .orEmpty().ifBlank { "下载失败" }
+                )
             }
             val disposition = connection.getHeaderField("Content-Disposition").orEmpty()
             val rawName = Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(disposition)?.groupValues?.get(1)
@@ -138,113 +166,469 @@ private fun DownloaderScreen(
     var link by remember { mutableStateOf(initialText) }
     var result by remember { mutableStateOf<JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("粘贴媒体分享链接，或从其他应用分享至 ZH Media。") }
-    var selected by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("粘贴分享内容，或从抖音等应用分享至 ZH MEDIA。") }
+    var activeTab by remember { mutableStateOf("视频") }
+    var sourceItem by remember { mutableStateOf<JSONObject?>(null) }
+    val selectedQualities = remember { mutableStateMapOf<String, Int>() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
-    LaunchedEffect(initialText) { if (initialText.isNotBlank()) link = initialText }
+    val allItems = remember(result) {
+        val array = result?.optJSONArray("items") ?: JSONArray()
+        (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }
+    val videoItems = remember(allItems) { allItems.filter { it.optString("media_type") == "video" } }
+    val imageItems = remember(allItems) {
+        allItems.filter { it.optString("media_type") in listOf("image", "animation", "live_photo", "live_photo_partial") }
+    }
+    val visibleItems = when (activeTab) {
+        "视频" -> videoItems
+        "图片" -> imageItems
+        else -> emptyList()
+    }
+
+    LaunchedEffect(initialText) {
+        if (initialText.isNotBlank()) link = initialText
+    }
+    LaunchedEffect(result) {
+        if (result != null) {
+            selectedQualities.clear()
+            activeTab = if (videoItems.isNotEmpty()) "视频" else if (imageItems.isNotEmpty()) "图片" else "标题"
+        }
+    }
+
+    fun copyText(value: String, label: String) {
+        if (value.isBlank()) {
+            message = "没有可复制的内容。"
+        } else {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+            message = "$label已复制。"
+        }
+    }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp)) {
-            Text("ZH MEDIA", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-            Spacer(Modifier.height(8.dp))
-            Text("媒体解析器", style = MaterialTheme.typography.headlineLarge)
-            Text("解析 · 预览 · 下载", color = MaterialTheme.colorScheme.secondary)
-            Spacer(Modifier.height(22.dp))
-            OutlinedTextField(
-                value = link, onValueChange = { link = it }, modifier = Modifier.fillMaxWidth(),
-                minLines = 3, label = { Text("分享链接或分享文案") },
-                placeholder = { Text("粘贴抖音等平台的分享内容…") },
-                shape = RoundedCornerShape(16.dp),
-                trailingIcon = {
-                    if (link.isNotEmpty()) {
-                        TextButton(onClick = { link = "" }) {
-                            Text("清空", color = MaterialTheme.colorScheme.primary)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(34.dp).background(BrandGreen, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) { Text("ZH", color = Color.White, fontWeight = FontWeight.ExtraBold) }
+                        Spacer(Modifier.width(10.dp))
+                        Text("ZH MEDIA", color = BrandGreen, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.weight(1f))
+                        Text("智能媒体提取", color = Muted, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text("媒体解析器", style = MaterialTheme.typography.headlineMedium, color = Ink, fontWeight = FontWeight.Bold)
+                    Text("解析 · 预览 · 选择画质 · 保存", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("分享链接或分享文案", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = link,
+                            onValueChange = { link = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3,
+                            placeholder = { Text("粘贴抖音、快手、B站、小红书等分享内容…") },
+                            shape = RoundedCornerShape(13.dp),
+                            trailingIcon = {
+                                if (link.isNotEmpty()) {
+                                    TextButton(onClick = { link = "" }) { Text("清空") }
+                                }
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = BrandGreen,
+                                unfocusedBorderColor = Color(0xFFD8E1E8),
+                                focusedContainerColor = Color(0xFFF7FAF8),
+                                unfocusedContainerColor = Color(0xFFF7FAF8)
+                            )
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            OutlinedButton(
+                                onClick = { link = ""; message = "输入框已清空。" },
+                                modifier = Modifier.weight(0.38f).height(48.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("清空链接") }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        result = null
+                                        message = "正在提取…"
+                                        try {
+                                            result = onParse(link)
+                                            message = "提取完成"
+                                        } catch (e: Exception) {
+                                            message = e.message ?: "解析失败"
+                                        } finally { busy = false }
+                                    }
+                                },
+                                enabled = !busy && link.isNotBlank(),
+                                modifier = Modifier.weight(0.62f).height(48.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text(if (busy) "正在提取…" else "开始提取", fontWeight = FontWeight.Bold) }
                         }
                     }
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = {
-                    scope.launch {
-                        busy = true; result = null; message = "正在解析…"
-                        try { result = onParse(link); message = "解析完成" }
-                        catch (e: Exception) { message = e.message ?: "解析失败" }
-                        finally { busy = false }
-                    }
-                },
-                enabled = !busy && link.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) { Text(if (busy) "请稍候…" else "开始解析") }
-            Spacer(Modifier.height(12.dp))
-            Text(message, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            item { Text(message, color = Muted, style = MaterialTheme.typography.bodySmall) }
+
             result?.let { data ->
-                Spacer(Modifier.height(16.dp))
-                Text(data.optString("title", "解析结果"), style = MaterialTheme.typography.titleLarge)
-                val items = data.optJSONArray("items") ?: JSONArray()
-                Text("${items.length()} 项媒体", color = MaterialTheme.colorScheme.secondary)
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    itemsIndexed((0 until items.length()).map { items.optJSONObject(it) ?: JSONObject() }) { index, item ->
-                        val type = item.optString("media_type", "video")
-                        val formats = item.optJSONArray("formats") ?: (if (index == 0) data.optJSONArray("formats") else null) ?: JSONArray()
-                        var quality by remember(item.optString("download_id")) { mutableIntStateOf(0) }
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text(item.optString("title", "媒体 ${index + 1}"), style = MaterialTheme.typography.titleMedium)
-                                val typeLabel = when (type) {
-                                    "video" -> "视频"
-                                    "animation" -> "动图"
-                                    "live_photo" -> "Live Photo"
-                                    "live_photo_partial" -> "Live Photo · 仅原图"
-                                    else -> "图片"
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(data.optString("title", "解析结果"), style = MaterialTheme.typography.titleLarge, color = Ink, fontWeight = FontWeight.Bold)
+                            val meta = listOf(
+                                data.optString("uploader"),
+                                if (data.optInt("duration") > 0) "${data.optInt("duration")} 秒" else "",
+                                data.optString("platform")
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
+                            Text(meta.ifBlank { "${allItems.size} 项媒体" }, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("${allItems.size} 项", color = BrandGreen, fontWeight = FontWeight.Bold)
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFFE8EEF2), RoundedCornerShape(13.dp)).padding(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        listOf("视频" to videoItems.size, "图片" to imageItems.size, "标题" to 0).forEach { (tab, count) ->
+                            val active = activeTab == tab
+                            Surface(
+                                modifier = Modifier.weight(1f).clickable { activeTab = tab },
+                                color = if (active) Color.White else Color.Transparent,
+                                shape = RoundedCornerShape(10.dp),
+                                shadowElevation = if (active) 1.dp else 0.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 11.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(tab, color = if (active) BrandGreen else Muted, fontWeight = FontWeight.Bold)
+                                    if (tab != "标题") Text("  $count", color = if (active) BrandGreen else Muted, style = MaterialTheme.typography.labelSmall)
                                 }
-                                Text(typeLabel, color = MaterialTheme.colorScheme.secondary)
-                                if (formats.length() > 0) {
-                                    val options = (0 until formats.length()).map { formats.optJSONObject(it) ?: JSONObject() }
-                                    val labels = options.map { f ->
-                                        val height = f.optInt("height")
-                                        val bytes = f.optLong("filesize")
-                                        (if (height > 0) "${height}P" else f.optString("note", "可用源")) +
-                                            (if (bytes > 0) " · ${"%.2f".format(bytes / 1048576.0)} MB" else " · 大小暂不可用")
-                                    }
-                                    Text("画质与大小", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
-                                    options.forEachIndexed { i, _ ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                                            RadioButton(selected = quality == i, onClick = { quality = i })
-                                            Text(labels[i], modifier = Modifier.padding(top = 12.dp))
-                                        }
-                                    }
-                                }
-                                Button(
-                                    onClick = {
-                                        val fmt = if (formats.length() > 0) formats.optJSONObject(quality)?.optString("format_id").orEmpty() else ""
-                                        val base = item.optString("download_id", "best")
-                                        val id = when (type) {
-                                            "live_photo" -> if (base.startsWith("live_")) "${base}_${quality}" else base
-                                            else -> if (fmt.isNotBlank()) fmt else base
-                                        }
-                                        scope.launch {
-                                            busy = true; message = "正在下载并保存到手机…"
-                                            try { message = onDownload(link, id) }
-                                            catch (e: Exception) { message = e.message ?: "下载失败" }
-                                            finally { busy = false }
-                                        }
-                                    },
-                                    enabled = !busy, modifier = Modifier.fillMaxWidth()
-                                ) { Text("下载并保存到手机") }
                             }
                         }
+                    }
+                }
+                if (activeTab == "标题") {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Text("作品标题", color = Muted, style = MaterialTheme.typography.labelMedium)
+                                Spacer(Modifier.height(8.dp))
+                                Text(data.optString("title", "平台没有提供标题"), color = Ink, style = MaterialTheme.typography.bodyLarge)
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedButton(onClick = { copyText(data.optString("title"), "作品标题") }) { Text("复制标题") }
+                            }
+                        }
+                    }
+                } else if (visibleItems.isEmpty()) {
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+                            Text("当前作品没有${activeTab}内容。", Modifier.padding(20.dp), color = Muted)
+                        }
+                    }
+                } else {
+                    itemsIndexed(visibleItems, key = { _, item -> item.optString("download_id") + item.optString("media_type") }) { index, item ->
+                        val key = item.optString("download_id").ifBlank { "item_$index" }
+                        val formats = formatsFor(item, data, index)
+                        val selected = (selectedQualities[key] ?: 0).coerceIn(0, maxOf(0, formats.size - 1))
+                        MediaCard(
+                            item = item,
+                            index = index,
+                            shareLink = link,
+                            formats = formats,
+                            selectedQuality = selected,
+                            busy = busy,
+                            onSelectSource = { sourceItem = item },
+                            onQualityChange = { selectedQualities[key] = it },
+                            onCopyLink = { copyText(link, "分享链接") },
+                            onDownload = { formatId ->
+                                scope.launch {
+                                    busy = true
+                                    message = "正在下载并保存到手机…"
+                                    try { message = onDownload(link, formatId) }
+                                    catch (e: Exception) { message = e.message ?: "下载失败" }
+                                    finally { busy = false }
+                                }
+                            }
+                        )
                     }
                 }
             }
         }
     }
+
+    val sheetItem = sourceItem
+    if (sheetItem != null) {
+        val key = sheetItem.optString("download_id")
+        val formats = formatsFor(sheetItem, result ?: JSONObject(), 0)
+        val selected = (selectedQualities[key] ?: 0).coerceIn(0, maxOf(0, formats.size - 1))
+        ModalBottomSheet(
+            onDismissRequest = { sourceItem = null },
+            containerColor = Color.White,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFD4DCE4)) }
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+                Text("请选择视频源", Modifier.fillMaxWidth(), color = Ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                formats.forEachIndexed { index, format ->
+                    val active = index == selected
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { selectedQualities[key] = index; sourceItem = null }
+                            .padding(vertical = 16.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("源${index + 1}（${qualityLabel(format)}）", color = if (active) BrandGreen else Ink, fontWeight = FontWeight.SemiBold)
+                            Text(if (qualityLabel(format) == "原视频") "平台提供的原始视频源" else "平台提供的媒体源", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(
+                            formatSize(format) + if (active) "  ← 当前选择" else "",
+                            color = if (active) BrandGreen else Ink,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                    if (index != formats.lastIndex) HorizontalDivider(color = Color(0xFFE9EDF1))
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { sourceItem = null }, modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp)) {
+                    Text("取消")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaCard(
+    item: JSONObject,
+    index: Int,
+    shareLink: String,
+    formats: List<JSONObject>,
+    selectedQuality: Int,
+    busy: Boolean,
+    onSelectSource: () -> Unit,
+    onQualityChange: (Int) -> Unit,
+    onCopyLink: () -> Unit,
+    onDownload: (String) -> Unit
+) {
+    val type = item.optString("media_type", "video")
+    val baseId = item.optString("download_id", "best")
+    val selectedFormat = formats.getOrNull(selectedQuality)
+    val quality = selectedFormat?.let { qualityLabel(it) } ?: "原始资源"
+    val size = selectedFormat?.let { formatSize(it) } ?: "大小未知"
+    val title = item.optString("title").ifBlank { "媒体 ${index + 1}" }
+    val typeLabel = when (type) {
+        "live_photo" -> "Live Photo"
+        "live_photo_partial" -> "Live Photo · 仅原图"
+        "animation" -> "动图"
+        "image" -> "图片"
+        else -> "视频"
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(typeLabel, color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Surface(color = Color(0xFFE8F7EF), shape = RoundedCornerShape(99.dp)) {
+                    Text(typeLabel, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = BrandGreen, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            MediaPreview(item, Modifier.fillMaxWidth().height(218.dp))
+            if (formats.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("清晰度：$quality", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("体积：$size", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedButton(
+                        onClick = onSelectSource,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                    ) { Text("源${selectedQuality + 1} ⇄") }
+                }
+            } else {
+                Spacer(Modifier.height(10.dp))
+                Text("原始媒体文件 · 大小以实际下载为准", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedButton(
+                    onClick = onCopyLink,
+                    modifier = Modifier.weight(0.42f).height(46.dp),
+                    shape = RoundedCornerShape(11.dp)
+                ) { Text("复制链接") }
+                Button(
+                    onClick = {
+                        val id = selectedFormat?.optString("format_id").orEmpty().ifBlank {
+                            if (type == "live_photo" && baseId.startsWith("live_")) "${baseId}_$selectedQuality" else baseId
+                        }
+                        onDownload(id)
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.weight(0.58f).height(46.dp),
+                    shape = RoundedCornerShape(11.dp)
+                ) {
+                    Text(
+                        when (type) {
+                            "live_photo" -> "保存动态照片"
+                            "live_photo_partial" -> "保存原图"
+                            "image" -> "保存图片"
+                            "animation" -> "保存动图"
+                            else -> "保存视频"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaPreview(item: JSONObject, modifier: Modifier = Modifier) {
+    val type = item.optString("media_type")
+    val videoUrl = when (type) {
+        "live_photo" -> item.optString("live_video_preview")
+        "video" -> item.optString("preview_url")
+        else -> ""
+    }
+    val poster = item.optString("thumbnail").ifBlank { item.optString("preview_url") }
+    if (videoUrl.isNotBlank()) {
+        VideoPreview(videoUrl, poster, modifier)
+    } else {
+        RemoteImage(poster, modifier)
+    }
+}
+
+@Composable
+private fun VideoPreview(url: String, poster: String, modifier: Modifier = Modifier) {
+    var playing by remember(url) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val videoView = remember(url) { VideoView(context) }
+    DisposableEffect(videoView) {
+        onDispose { videoView.stopPlayback() }
+    }
+    if (playing) {
+        AndroidView(
+            factory = { videoView },
+            modifier = modifier.background(Color.Black, RoundedCornerShape(13.dp)),
+            update = { view ->
+                if (view.tag != url) {
+                    view.tag = url
+                    view.setOnPreparedListener { player -> player.start() }
+                    view.setOnErrorListener { _, _, _ -> playing = false; true }
+                    view.setVideoURI(
+                        Uri.parse(url),
+                        mapOf("User-Agent" to "Mozilla/5.0", "Referer" to "https://www.douyin.com/")
+                    )
+                }
+            }
+        )
+    } else {
+        Box(modifier = modifier.background(Color(0xFFE9EEF2), RoundedCornerShape(13.dp))) {
+            RemoteImage(poster, Modifier.fillMaxSize())
+            Button(
+                onClick = { playing = true },
+                modifier = Modifier.align(Alignment.Center),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xE60BB86A)),
+                shape = RoundedCornerShape(99.dp)
+            ) { Text("▶ 预览视频", color = Color.White) }
+        }
+    }
+}
+
+@Composable
+private fun RemoteImage(url: String, modifier: Modifier = Modifier) {
+    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        bitmap = if (url.isBlank()) null else withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 12000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                    setRequestProperty("Referer", "https://www.douyin.com/")
+                }
+                try { connection.inputStream.use { BitmapFactory.decodeStream(it) } }
+                finally { connection.disconnect() }
+            }.getOrNull()
+        }
+    }
+    if (bitmap != null) {
+        Image(bitmap!!.asImageBitmap(), contentDescription = "媒体预览", modifier = modifier, contentScale = ContentScale.Fit)
+    } else {
+        Box(modifier.background(Color(0xFFE9EEF2), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+            Text("媒体预览", color = Muted)
+        }
+    }
+}
+
+private fun formatsFor(item: JSONObject, data: JSONObject, index: Int): List<JSONObject> {
+    val formats = item.optJSONArray("formats") ?: (if (index == 0) data.optJSONArray("formats") else null) ?: JSONArray()
+    return (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
+}
+
+private fun qualityLabel(format: JSONObject): String {
+    val note = format.optString("note")
+    if (note.contains("原视频") || note.contains("原始") || note.contains("original", ignoreCase = true)) return "原视频"
+    val noteMatch = Regex("(2160|1440|1080|720|540|480|360)\\s*[pP]?").find(note)
+    if (noteMatch != null) return noteMatch.groupValues[1] + "P"
+    val width = format.optInt("width")
+    val height = format.optInt("height")
+    val shortSide = when {
+        width > 0 && height > 0 -> minOf(width, height)
+        width > 0 -> width
+        else -> height
+    }
+    return when {
+        shortSide >= 1800 -> "2K"
+        shortSide >= 1300 -> "1440P"
+        shortSide >= 950 -> "1080P"
+        shortSide >= 650 -> "720P"
+        shortSide >= 480 -> "540P"
+        shortSide >= 340 -> "360P"
+        shortSide > 0 -> "${shortSide}P"
+        else -> "平台可用画质"
+    }
+}
+
+private fun formatSize(format: JSONObject): String {
+    val bytes = format.optLong("filesize").takeIf { it > 0 } ?: format.optLong("filesize_approx")
+    return if (bytes > 0) "${"%.2f".format(bytes / 1048576.0)} MB" else "大小未知"
 }
