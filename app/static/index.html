@@ -210,8 +210,13 @@ function selectedFormat(item){
   return saved||formats[0].format_id||"best";
 }
 function formatLabel(f){
-  if(f.note)return f.note;
-  return f.height?String(f.height)+"P":(f.format_id==="best"?"原视频":"可用视频源");
+  const height=Number(f.height||0);
+  if(height>0)return String(height)+"P";
+  const note=String(f.note||"");
+  const match=note.match(/(\\d{3,4})\\s*[pP]?/);
+  if(match)return match[1]+"P";
+  if(/最高|原始|original/i.test(note))return "最高可用画质";
+  return "平台视频源";
 }
 function formatSize(f){
   const bytes=Number(f.filesize||f.filesize_approx||0);
@@ -250,7 +255,7 @@ function renderControls(){
       const opt=document.createElement("option");opt.value=f.format_id||"best";
       const resolution=f.height?f.height+"P":"平台可用画质";
       const audio=f.has_audio===false?" · 需合并音轨":(f.has_audio===true?" · 含音轨":"");
-      const size=f.filesize?" · "+(f.filesize/1048576).toFixed(1)+" MB":"";
+      const bytes=Number(f.filesize||f.filesize_approx||0);const size=bytes>0?" · "+(bytes/1048576).toFixed(2)+" MB":"";
       opt.textContent=resolution+audio+size+(f.note?" · "+f.note:"");
       select.append(opt);
     });
