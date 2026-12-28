@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -32,12 +33,20 @@ CACHE_TTL = 300
 CACHE_MAX = 32
 _CACHE: dict[str, tuple[float, dict, dict]] = {}
 _CACHE_LOCK = threading.RLock()
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.RLock()
+_JOB_TTL = 3600
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 
 class LinkIn(BaseModel):
     url: str = Field(min_length=8, max_length=4096)
+
+
+class BundleJobIn(LinkIn):
+    selected_ids: list[str] = Field(default_factory=list, max_length=200)
+    mode: str = Field(default="selected", max_length=20)
 
 
 def extract_url(raw: str) -> str:
@@ -572,8 +581,19 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path) -> tuple[P
     return path, path.name, "video/mp4"
 
 
-def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: dict, tmp: Path) -> Path:
-    item_map = {str(item.get("download_id")): item for item in payload.get("items", []) if item.get("download_id")}
+def _bundle_download(
+    selected_ids: list[str],
+    payload: dict,
+    url: str,
+    private: dict,
+    tmp: Path,
+    progress_callback=None,
+) -> Path:
+    item_map = {
+        str(item.get("download_id")): item
+        for item in payload.get("items", [])
+        if item.get("download_id")
+    }
     allowed = set(item_map)
     if not selected_ids:
         selected_ids = list(item_map)
@@ -582,10 +602,19 @@ def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: 
         raise RuntimeError("所选媒体项目无效，请重新解析后再试。")
     if not selected_ids:
         raise RuntimeError("没有可打包下载的媒体项目。")
+
     zip_path = tmp / "ZH_Media_Downloads.zip"
+    total = len(selected_ids)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
         for number, item_id in enumerate(selected_ids, start=1):
             item = item_map[item_id]
+            title = item.get("title") or ("媒体 " + str(number))
+            if progress_callback:
+                progress_callback(
+                    number - 1, total,
+                    "正在下载第 " + str(number) + "/" + str(total) + " 项：" + str(title),
+                )
+
             if item.get("media_type") == "live_photo" and item_id.startswith("live_"):
                 try:
                     live_index = int(item_id.split("_", 1)[1])
@@ -596,14 +625,103 @@ def _bundle_download(selected_ids: list[str], payload: dict, url: str, private: 
                 image_path, video_path = _download_live_photo_assets(live_index, url, private, live_dir)
                 archive.write(image_path, str(number).zfill(2) + "_实况照片原图" + image_path.suffix)
                 archive.write(video_path, str(number).zfill(2) + "_实况照片动态片段.mp4")
-                continue
-            download_id = item_id + "_0" if item_id.startswith("slide_") and item.get("media_type") == "video" else item_id
-            item_dir = tmp / ("item_" + str(number))
-            item_dir.mkdir(parents=True, exist_ok=True)
-            path, filename, _mime = _download_one(download_id, url, private, item_dir)
-            safe = "".join("_" if ch in ("/" + chr(92) + ':*?"<>|') else ch for ch in Path(filename).name).strip(" .")
-            archive.write(path, arcname=str(number).zfill(2) + "_" + (safe or ("media_" + str(number))))
+            else:
+                download_id = (
+                    item_id + "_0"
+                    if item_id.startswith("slide_") and item.get("media_type") == "video"
+                    else item_id
+                )
+                item_dir = tmp / ("item_" + str(number))
+                item_dir.mkdir(parents=True, exist_ok=True)
+                path, filename, _mime = _download_one(download_id, url, private, item_dir)
+                safe = "".join(
+                    "_" if ch in ("/" + chr(92) + ':*?"<>|') else ch
+                    for ch in Path(filename).name
+                ).strip(" .")
+                archive.write(
+                    path,
+                    str(number).zfill(2) + "_" + (safe or ("media_" + str(number))),
+                )
+
+            if progress_callback:
+                progress_callback(number, total, "已完成第 " + str(number) + "/" + str(total) + " 项")
+
+        if progress_callback:
+            progress_callback(total, total, "正在生成 ZIP 文件…")
     return zip_path
+
+
+def _job_update(job_id: str, **changes) -> None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if job:
+            job.update(changes)
+            job["updated_at"] = time.time()
+
+
+def _cleanup_old_jobs() -> None:
+    now = time.time()
+    expired = []
+    with _JOBS_LOCK:
+        for job_id, job in list(_JOBS.items()):
+            if job.get("status") not in ("queued", "running") and now - job.get("updated_at", now) > _JOB_TTL:
+                expired.append(_JOBS.pop(job_id))
+    for job in expired:
+        if job.get("tmp"):
+            shutil.rmtree(job["tmp"], ignore_errors=True)
+
+
+def _run_bundle_job(job_id: str, url: str, selected_ids: list[str], mode: str) -> None:
+    tmp = Path(tempfile.mkdtemp(prefix="zhmedia-job-"))
+    _job_update(job_id, status="running", message="正在准备媒体资源…", tmp=str(tmp))
+    try:
+        cached = cache_get(url)
+        if not cached:
+            _job_update(job_id, message="解析缓存已过期，正在重新识别链接…")
+            parse(LinkIn(url=url))
+            cached = cache_get(url)
+        if not cached:
+            raise RuntimeError("解析结果已失效，请重新解析后再试。")
+        payload, private = cached
+
+        if mode == "all_images":
+            selected_ids = [
+                item.get("download_id")
+                for item in payload.get("items", [])
+                if item.get("media_type") in ("image", "animation", "live_photo")
+                and item.get("download_id")
+            ]
+        elif mode != "selected":
+            raise RuntimeError("不支持的打包模式。")
+        if not selected_ids:
+            raise RuntimeError("没有可打包下载的媒体项目。")
+
+        def report(done: int, total: int, message: str) -> None:
+            progress = min(95, int(done / max(total, 1) * 90))
+            _job_update(job_id, progress=progress, message=message)
+
+        path = _bundle_download(
+            selected_ids, payload, url, private, tmp, progress_callback=report
+        )
+        _job_update(
+            job_id, status="completed", progress=100,
+            message="打包完成，正在交付文件…",
+            file=str(path), filename=path.name, error=None,
+        )
+    except Exception as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        _job_update(
+            job_id, status="failed", progress=0, message="打包失败",
+            error=("下载失败：" + (str(exc).strip()[:240] or "请重新解析后再试。")),
+            tmp=None,
+        )
+
+
+def _cleanup_bundle_job(job_id: str) -> None:
+    with _JOBS_LOCK:
+        job = _JOBS.pop(job_id, None)
+    if job and job.get("tmp"):
+        shutil.rmtree(job["tmp"], ignore_errors=True)
 
 
 @app.post("/api/download")
@@ -636,6 +754,63 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
     except Exception as exc:
         shutil.rmtree(tmp, ignore_errors=True)
         raise HTTPException(422, "下载失败：" + (str(exc).strip()[:240] or "请重新解析后再试。"))
+
+
+
+@app.post("/api/download-job")
+def create_download_job(body: BundleJobIn):
+    url = checked_url(body.url)
+    _cleanup_old_jobs()
+    with _JOBS_LOCK:
+        active = sum(1 for job in _JOBS.values() if job.get("status") in ("queued", "running"))
+        if active >= 3:
+            raise HTTPException(429, "当前下载任务较多，请稍后再试。")
+        job_id = uuid.uuid4().hex
+        _JOBS[job_id] = {
+            "status": "queued", "progress": 0,
+            "message": "下载任务已创建，正在排队…",
+            "error": None, "file": None, "filename": None, "tmp": None,
+            "created_at": time.time(), "updated_at": time.time(),
+        }
+    worker = threading.Thread(
+        target=_run_bundle_job,
+        args=(job_id, url, list(body.selected_ids), body.mode),
+        daemon=True,
+        name="zhmedia-" + job_id[:8],
+    )
+    worker.start()
+    return {"job_id": job_id, "status": "queued"}
+
+
+@app.get("/api/jobs/{job_id}")
+def get_download_job(job_id: str):
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            raise HTTPException(404, "下载任务不存在或已过期。")
+        return {
+            "job_id": job_id, "status": job.get("status"),
+            "progress": job.get("progress", 0), "message": job.get("message", ""),
+            "error": job.get("error"), "filename": job.get("filename"),
+        }
+
+
+@app.get("/api/jobs/{job_id}/file")
+def get_download_job_file(job_id: str):
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            raise HTTPException(404, "下载任务不存在或已过期。")
+        if job.get("status") != "completed" or not job.get("file"):
+            raise HTTPException(409, "文件尚未准备完成。")
+        path = Path(job["file"])
+        filename = job.get("filename") or "ZH_Media_Downloads.zip"
+    if not path.is_file():
+        raise HTTPException(404, "打包文件已经过期，请重新下载。")
+    return FileResponse(
+        path, filename=filename, media_type="application/zip",
+        background=BackgroundTask(_cleanup_bundle_job, job_id),
+    )
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
