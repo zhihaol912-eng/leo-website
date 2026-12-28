@@ -6,6 +6,7 @@ on:
       - feature/galgame-theme-system
     paths:
       - "app/static/index.html"
+      - "app/static/visual-polish.css"
       - ".github/workflows/web-theme-check.yml"
   pull_request:
     branches:
