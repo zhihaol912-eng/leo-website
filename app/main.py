@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import base64
 import ipaddress
 import json
 import os
 import re
 import shutil
+import secrets
 import socket
 import subprocess
 import sys
@@ -19,7 +21,7 @@ from urllib.parse import urlparse
 
 import requests
 import yt_dlp
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -48,6 +50,32 @@ class LinkIn(BaseModel):
 class BundleJobIn(LinkIn):
     selected_ids: list[str] = Field(default_factory=list, max_length=200)
     mode: str = Field(default="selected", max_length=20)
+
+
+_WEB_AUTH_FAILURES: dict[str, list[float]] = {}
+_WEB_AUTH_LOCK = threading.Lock()
+
+
+def verify_web_download_password(encoded_password: str, request: Request) -> None:
+    expected = os.getenv("WEB_DOWNLOAD_PASSWORD", "")
+    if not expected:
+        raise HTTPException(503, "网站下载验证尚未配置，请稍后再试。")
+    try:
+        supplied = base64.b64decode(encoded_password, validate=True).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        supplied = ""
+    client = request.client.host if request.client else "unknown"
+    now = time.time()
+    with _WEB_AUTH_LOCK:
+        recent = [stamp for stamp in _WEB_AUTH_FAILURES.get(client, []) if now - stamp < 600]
+        if len(recent) >= 5:
+            _WEB_AUTH_FAILURES[client] = recent
+            raise HTTPException(429, "密码尝试次数过多，请 10 分钟后再试。")
+        if not supplied or not secrets.compare_digest(supplied, expected):
+            recent.append(now)
+            _WEB_AUTH_FAILURES[client] = recent
+            raise HTTPException(403, "下载密码不正确。")
+        _WEB_AUTH_FAILURES.pop(client, None)
 
 
 def extract_url(raw: str) -> str:
@@ -969,6 +997,48 @@ def get_download_job_file(job_id: str):
         path, filename=filename, media_type="application/zip",
         background=BackgroundTask(_cleanup_bundle_job, job_id),
     )
+
+
+@app.post("/api/web/download")
+def web_download(
+    body: LinkIn,
+    request: Request,
+    format_id: str = Query(default="best", max_length=80),
+    selected: str = Query(default="", max_length=4096),
+    x_zh_web_password: str = Header(default="", alias="X-ZH-Web-Password"),
+):
+    verify_web_download_password(x_zh_web_password, request)
+    return download(body, format_id, selected)
+
+
+@app.post("/api/web/download-job")
+def web_create_download_job(
+    body: BundleJobIn,
+    request: Request,
+    x_zh_web_password: str = Header(default="", alias="X-ZH-Web-Password"),
+):
+    verify_web_download_password(x_zh_web_password, request)
+    return create_download_job(body)
+
+
+@app.get("/api/web/jobs/{job_id}")
+def web_get_download_job(
+    job_id: str,
+    request: Request,
+    x_zh_web_password: str = Header(default="", alias="X-ZH-Web-Password"),
+):
+    verify_web_download_password(x_zh_web_password, request)
+    return get_download_job(job_id)
+
+
+@app.get("/api/web/jobs/{job_id}/file")
+def web_get_download_job_file(
+    job_id: str,
+    request: Request,
+    x_zh_web_password: str = Header(default="", alias="X-ZH-Web-Password"),
+):
+    verify_web_download_password(x_zh_web_password, request)
+    return get_download_job_file(job_id)
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
