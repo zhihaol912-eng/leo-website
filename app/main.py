@@ -425,6 +425,7 @@ def _download_live_photo_assets(
     private: dict,
     output_dir: Path,
     progress_callback=None,
+    preferred_quality_index: int = 0,
 ) -> tuple[Path, Path | None, str | None]:
     entry = next(
         (x for x in (private.get("items") or [])
@@ -457,7 +458,11 @@ def _download_live_photo_assets(
 
     video_path = output_dir / "实况照片动态片段.mp4"
     video_failures = []
-    for quality_index, chosen in enumerate(formats):
+    ordered_formats = list(enumerate(formats))
+    if 0 <= preferred_quality_index < len(ordered_formats):
+        preferred = ordered_formats.pop(preferred_quality_index)
+        ordered_formats.insert(0, preferred)
+    for quality_index, chosen in ordered_formats:
         media_url = chosen.get("url")
         if not media_url:
             continue
@@ -569,11 +574,18 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
     kind = private.get("kind")
     if format_id.startswith("live_"):
         try:
-            index = int(format_id.split("_", 1)[1])
+            parts = format_id.split("_")
+            index = int(parts[1])
+            preferred_quality_index = int(parts[2]) if len(parts) > 2 else 0
         except (ValueError, IndexError):
             raise RuntimeError("实况照片项目编号无效。")
+        if index < 0 or preferred_quality_index < 0:
+            raise RuntimeError("实况照片项目编号无效。")
         image_path, video_path, warning = _download_live_photo_assets(
-            index, url, private, tmp, progress_callback=progress_callback
+            index, url, private,
+            progress_callback=progress_callback,
+            preferred_quality_index=preferred_quality_index,
+            output_dir=tmp,
         )
         zip_path = tmp / "实况照片.zip"
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
