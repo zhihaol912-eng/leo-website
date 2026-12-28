@@ -741,7 +741,7 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
             selected_ids = [x for x in selected.split(",") if x] if selected else []
             if format_id == "all_images" and not selected_ids:
                 selected_ids = [item.get("download_id") for item in payload.get("items", [])
-                                if item.get("media_type") in ("image", "animation") and item.get("download_id")]
+                                if item.get("media_type") in ("image", "animation", "live_photo", "live_photo_partial") and item.get("download_id")]
             path = _bundle_download(selected_ids, payload, url, private, tmp)
             filename, mime = "ZH_Media_Downloads.zip", "application/zip"
         else:
