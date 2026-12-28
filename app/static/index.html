@@ -308,7 +308,7 @@ function showResults(data){
     pick.append(check);wrap.append(button,pick);$("thumbs").append(wrap);
   });
   $("itemCount").textContent=state.items.length+" 项";
-  $("meta").textContent=[data.uploader,data.duration?Math.round(data.duration)+" 秒":"",data.platform||""].filter(Boolean).join(" · ");
+  $("meta").textContent=[data.uploader,data.duration?Math.round(data.duration)+" 秒":"",data.platform||"",data.content_id?"作品 ID "+data.content_id:""].filter(Boolean).join(" · ");
   $("sourceNote").textContent=data.source_note||"媒体资源以平台当前公开提供的版本为准。";
   $("result").style.display="block";
   updateActive();
