@@ -76,6 +76,22 @@ textarea::placeholder{color:#777985}
 .download-panel{border:1px solid #2a2b32}
 .quality{background:#0d0e12;color:#f2f2f4;border-color:#373943}
 .action.secondary{background:#202127;color:#f1f1f3;border-color:#373943}
+.source-current{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.source-summary{font-size:13px;color:#aeb0ba}
+.source-open{border:1px solid #555865;background:#252730;color:#f4f4f5;border-radius:10px;padding:9px 13px;font-weight:650}
+.source-modal{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:#0009;padding:16px}
+.source-modal.show{display:flex}
+.source-sheet{width:min(100%,520px);max-height:min(75vh,680px);overflow:auto;background:#17181e;border:1px solid #383a44;border-radius:22px;padding:12px 14px max(16px,env(safe-area-inset-bottom));box-shadow:0 18px 70px #0009}
+.source-heading{text-align:center;color:#f4f4f5;font-size:17px;font-weight:700;padding:10px 4px 16px}
+.source-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:16px 12px;border:0;border-top:1px solid #30313a;background:transparent;color:#f2f2f4}
+.source-option.selected{color:#a9e8c2;background:#202b25}
+.source-option-main{display:flex;flex-direction:column;gap:4px}
+.source-option-name{font-size:16px;font-weight:650}
+.source-option-detail{font-size:12px;color:#a1a3ad}
+.source-option-size{font-size:14px;white-space:nowrap}
+.source-cancel{width:100%;margin-top:12px;padding:14px;border:0;border-radius:13px;background:#292a31;color:#f4f4f5;font:inherit}
+.source-quality{font-size:12px;color:#aeb0ba}
+
 .selection-tools{display:flex;align-items:center;gap:9px;margin:14px 2px 0;color:#aeb0ba;font-size:13px}
 .mini-action{border:1px solid #393b45;border-radius:999px;padding:8px 12px;background:#202127;color:#eee;font-weight:600}
 .mini-action.primary-mini{background:#e9e9ec;color:#111;border-color:#e9e9ec}
@@ -120,6 +136,10 @@ textarea::placeholder{color:#777985}
           <span id="downloadKind" class="count">视频</span>
         </div>
         <select id="quality" class="quality" aria-label="选择视频画质" hidden></select>
+        <div id="sourceCurrent" class="source-current" hidden>
+          <span id="sourceSummary" class="source-summary">当前视频源</span>
+          <button id="sourceOpen" class="source-open" type="button">切换视频源 ⇄</button>
+        </div>
         <div class="actions">
           <button id="downloadCurrent" class="action">下载当前媒体</button>
           <button id="downloadAll" class="action secondary" hidden>打包下载全部图片</button>
@@ -129,6 +149,13 @@ textarea::placeholder{color:#777985}
     </section>
   </section>
 </main>
+<div id="sourceModal" class="source-modal" role="dialog" aria-modal="true" aria-labelledby="sourceHeading">
+  <div class="source-sheet">
+    <div id="sourceHeading" class="source-heading">请选择视频源</div>
+    <div id="sourceOptions"></div>
+    <button id="sourceCancel" class="source-cancel" type="button">取消</button>
+  </div>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 const state = {url:"",data:null,items:[],index:0,formatByItem:{},selected:new Set()};
@@ -182,6 +209,38 @@ function selectedFormat(item){
   const saved=state.formatByItem[state.index];
   return saved||formats[0].format_id||"best";
 }
+function formatLabel(f){
+  if(f.note)return f.note;
+  return f.height?String(f.height)+"P":(f.format_id==="best"?"原视频":"可用视频源");
+}
+function formatSize(f){
+  const bytes=Number(f.filesize||f.filesize_approx||0);
+  return bytes>0?(bytes/1048576).toFixed(2)+" MB":"大小未知";
+}
+function updateSourceSummary(item,formats){
+  const selected=formats.find(f=>(f.format_id||"best")===selectedFormat(item))||formats[0];
+  if(!selected)return;
+  $("sourceSummary").textContent="当前："+formatLabel(selected)+" · "+formatSize(selected);
+}
+function openSourcePicker(){
+  const item=state.items[state.index];if(!item)return;
+  const formats=formatOptions(item);const list=$("sourceOptions");list.replaceChildren();
+  formats.forEach((f,i)=>{
+    const id=f.format_id||"best";
+    const row=document.createElement("button");row.type="button";row.className="source-option"+(id===selectedFormat(item)?" selected":"");
+    const main=document.createElement("span");main.className="source-option-main";
+    const name=document.createElement("span");name.className="source-option-name";name.textContent="源"+(i+1)+"（"+formatLabel(f)+"）";
+    const detail=document.createElement("span");detail.className="source-option-detail";detail.textContent=f.has_audio===false?"视频流 · 需要音频合并":(f.has_audio===true?"包含音轨":"平台提供的媒体源");
+    const size=document.createElement("span");size.className="source-option-size";size.textContent=formatSize(f)+(id===selectedFormat(item)?"  ← 当前选择":"");
+    main.append(name,detail);row.append(main,size);
+    row.onclick=()=>{state.formatByItem[state.index]=id;renderControls();$("sourceModal").classList.remove("show")};
+    list.append(row);
+  });
+  $("sourceModal").classList.add("show");
+}
+$("sourceOpen").onclick=openSourcePicker;
+$("sourceCancel").onclick=()=>$("sourceModal").classList.remove("show");
+$("sourceModal").onclick=e=>{if(e.target===$("sourceModal"))$("sourceModal").classList.remove("show")};
 function renderControls(){
   const item=state.items[state.index];if(!item)return;
   const formats=formatOptions(item);
@@ -195,9 +254,11 @@ function renderControls(){
       opt.textContent=resolution+audio+size+(f.note?" · "+f.note:"");
       select.append(opt);
     });
-    select.value=selectedFormat(item);select.hidden=false;
-    select.onchange=()=>{state.formatByItem[state.index]=select.value};
-  }else select.hidden=true;
+    select.value=selectedFormat(item);select.hidden=true;
+    $("sourceCurrent").hidden=false;
+    updateSourceSummary(item,formats);
+    select.onchange=()=>{state.formatByItem[state.index]=select.value;updateSourceSummary(item,formats)};
+  }else {select.hidden=true;$("sourceCurrent").hidden=true}
   $("downloadTitle").textContent="下载当前"+mediaKind(item);
   $("downloadKind").textContent=mediaKind(item);
   $("downloadCurrent").textContent="下载当前"+mediaKind(item);
