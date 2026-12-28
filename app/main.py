@@ -350,22 +350,50 @@ def _download_image(url: str, target: Path, referer: str = "") -> tuple[Path, st
     headers = {"User-Agent": UA}
     if referer:
         headers["Referer"] = referer
-    response = requests.get(url, headers=headers, timeout=(8, 35), stream=True)
-    response.raise_for_status()
-    ctype = response.headers.get("content-type", "application/octet-stream").split(";")[0].lower()
-    suffix = Path(urlparse(url).path).suffix.lower()
-    if suffix not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".apng"}:
-        suffix = {
-            "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
-            "image/gif": ".gif", "image/avif": ".avif",
-        }.get(ctype, ".bin")
-    output = target.with_suffix(suffix)
-    with output.open("wb") as f:
-        for chunk in response.iter_content(1024 * 256):
-            if chunk:
-                f.write(chunk)
-    if output.stat().st_size == 0:
+    with requests.get(url, headers=headers, timeout=(8, 35), stream=True) as response:
+        response.raise_for_status()
+        ctype = response.headers.get("content-type", "application/octet-stream").split(";")[0].lower()
+        suffix = Path(urlparse(url).path).suffix.lower()
+        allowed_suffixes = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".apng"}
+        if suffix not in allowed_suffixes:
+            suffix = {
+                "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+                "image/gif": ".gif", "image/avif": ".avif",
+            }.get(ctype, "")
+        output = target.with_suffix(suffix or ".bin")
+        total = 0
+        with output.open("wb") as stream:
+            for chunk in response.iter_content(1024 * 256):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > 100 * 1024 * 1024:
+                    raise RuntimeError("单张图片超过 100 MB，已停止下载。")
+                stream.write(chunk)
+    if total == 0:
+        output.unlink(missing_ok=True)
         raise RuntimeError("图片文件为空。")
+    with output.open("rb") as stream:
+        signature = stream.read(16)
+    detected = (
+        signature.startswith(b"\xff\xd8\xff") or
+        signature.startswith(b"\x89PNG\r\n\x1a\n") or
+        signature.startswith((b"GIF87a", b"GIF89a")) or
+        (signature.startswith(b"RIFF") and signature[8:12] == b"WEBP") or
+        (signature[4:12] in (b"ftypavif", b"ftypavis"))
+    )
+    if not detected or (not ctype.startswith("image/") and ctype != "application/octet-stream"):
+        output.unlink(missing_ok=True)
+        raise RuntimeError("下载地址返回的不是有效图片，可能是过期链接或平台拦截页。")
+    if suffix not in allowed_suffixes:
+        detected_suffix = (
+            ".jpg" if signature.startswith(b"\xff\xd8\xff") else
+            ".png" if signature.startswith(b"\x89PNG\r\n\x1a\n") else
+            ".gif" if signature.startswith((b"GIF87a", b"GIF89a")) else
+            ".webp" if signature.startswith(b"RIFF") else ".avif"
+        )
+        output = output.with_suffix(detected_suffix)
+        target.with_suffix(".bin").replace(output)
     return output, output.name, ctype
 
 
