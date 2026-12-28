@@ -636,7 +636,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             raise RuntimeError("视频项目编号无效。")
         path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"),
                                 progress_callback=progress_callback)
-        return path, path.name, "video/mp4", None
+        return path, path.name, "video/mp4", None, None
 
     if format_id.startswith("slide_") or kind in ("douyin-browser", "douyin-api"):
         parts = format_id.split("_")
@@ -681,6 +681,8 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
                                 last_progress = now
                 if progress_callback:
                     progress_callback(total, expected)
+            if expected > 0 and total != expected:
+                raise RuntimeError("下载文件大小与服务器声明不一致。")
             streams = _probe_streams(raw)
             if "video" in streams:
                 return raw, "视频_" + str(index + 1) + ".mp4", "video/mp4", None
