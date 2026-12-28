@@ -687,17 +687,15 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             streams = _probe_streams(raw)
             if "video" in streams and "audio" in streams:
                 return raw, "视频_" + str(index + 1) + ".mp4", "video/mp4"
-        except Exception:
-            pass
-        raw.unlink(missing_ok=True)
-        try:
-            merged = _download_yt_dlp(url, "best", tmp, progress_callback=progress_callback)
-            merged_streams = _probe_streams(merged)
-            if "video" not in merged_streams or "audio" not in merged_streams:
-                raise RuntimeError("合并结果缺少视频画面或音轨。")
-            return merged, merged.name, "video/mp4"
-        except Exception as fallback_error:
-            raise RuntimeError("平台直链不是完整音视频，备用合并也未成功；已阻止生成只有声音或缺少画面的文件。") from fallback_error
+            raise RuntimeError("所选资源缺少视频轨道或音轨。")
+        except Exception as direct_error:
+            raw.unlink(missing_ok=True)
+            # Never silently replace a user's selected quality with yt-dlp's
+            # unrelated default-best format. A failed selection must fail loudly.
+            raise RuntimeError(
+                "所选画质下载或音视频校验失败；为避免偷偷切换成其他清晰度，"
+                "已停止自动回退。请重新解析后重试，或选择其他可用档位。"
+            ) from direct_error
 
     path = _download_yt_dlp(url, format_id, tmp, info_cache=private.get("info"),
                             progress_callback=progress_callback)
