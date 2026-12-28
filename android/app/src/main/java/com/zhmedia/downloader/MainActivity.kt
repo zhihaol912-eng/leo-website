@@ -159,7 +159,14 @@ class MainActivity : ComponentActivity() {
                 values.clear()
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
                 contentResolver.update(uri, values, null, null)
-                "已保存到手机「下载」目录：$fileName"
+                val warningHex = connection.getHeaderField("X-ZH-Warning").orEmpty()
+                val warning = runCatching {
+                    if (warningHex.isBlank() || warningHex.length % 2 != 0 ||
+                        !warningHex.matches(Regex("(?:[0-9a-fA-F]{2})+"))) ""
+                    else warningHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8)
+                }.getOrDefault("")
+                "已保存到手机「下载」目录：$fileName" +
+                    if (warning.isNotBlank()) "\n注意：$warning" else ""
             } catch (e: Exception) {
                 contentResolver.delete(uri, null, null)
                 throw e
