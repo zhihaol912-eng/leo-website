@@ -131,6 +131,28 @@ def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: bool = Tr
             "quality": entry.get("gear_name") or entry.get("quality_type") or entry.get("quality") or "",
             "codec": entry.get("codec_type") or "",
         })
+    # Keep the main play_addr as a distinct "original video" option when the
+    # platform exposes it separately from its transcoded bit_rate variants.
+    top_play_addr = video.get("play_addr")
+    if isinstance(top_play_addr, dict):
+        top_urls = [u for u in (top_play_addr.get("url_list") or []) if isinstance(u, str) and u]
+        if top_urls:
+            top_direct, top_play, _top_watermarked = extractor._partition_video_candidates(top_urls)
+            top_candidate = (top_direct[0] if top_direct else
+                             extractor._sign_play_candidate(top_play) if top_play else None)
+            if top_candidate:
+                original_url, original_headers = top_candidate
+                if original_url not in {item["url"] for item in formats}:
+                    formats.append({
+                        "url": original_url,
+                        "headers": original_headers,
+                        "height": top_play_addr.get("height") or video.get("height") or 0,
+                        "width": top_play_addr.get("width") or video.get("width") or 0,
+                        "bitrate": top_play_addr.get("bit_rate") or 0,
+                        "quality": "原视频",
+                        "codec": "",
+                        "is_original": True,
+                    })
     if not formats:
         video_aweme = dict(aweme)
         video_aweme["video"] = video
@@ -150,6 +172,7 @@ def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: bool = Tr
     # highest pixel area first, then bitrate; preserve stable ordering for equal tiers.
     formats.sort(
         key=lambda f: (
+            1 if f.get("is_original") else 0,
             min(int(f.get("width") or 0), int(f.get("height") or 0)),
             int(f.get("bitrate") or 0),
             int(f.get("width") or 0) * int(f.get("height") or 0),
