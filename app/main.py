@@ -457,49 +457,43 @@ def _download_live_photo_assets(
         detail = image_failures[-1] if image_failures else "没有可用的原图地址。"
         raise RuntimeError("实况照片原图下载失败：" + detail)
 
+    if preferred_quality_index < 0 or preferred_quality_index >= len(formats):
+        raise RuntimeError("所选实况照片画质不存在，请重新解析后选择。")
     video_path = output_dir / "实况照片动态片段.mp4"
-    video_failures = []
-    ordered_formats = list(enumerate(formats))
-    if 0 <= preferred_quality_index < len(ordered_formats):
-        preferred = ordered_formats.pop(preferred_quality_index)
-        ordered_formats.insert(0, preferred)
-    for quality_index, chosen in ordered_formats[:3]:
-        media_url = chosen.get("url")
-        if not media_url:
-            continue
-        headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}
-        headers.update(chosen.get("headers") or {})
-        try:
-            with requests.get(media_url, headers=headers, timeout=(8, 30), stream=True) as response:
-                response.raise_for_status()
-                expected = int(response.headers.get("Content-Length") or 0)
-                total = 0
-                last_progress = 0.0
-                if progress_callback:
-                    progress_callback(0, expected)
-                with video_path.open("wb") as stream:
-                    for chunk in response.iter_content(1024 * 512):
-                        if chunk:
-                            stream.write(chunk)
-                            total += len(chunk)
-                            now = time.monotonic()
-                            if progress_callback and now - last_progress >= 0.25:
-                                progress_callback(total, expected)
-                                last_progress = now
-                if progress_callback:
-                    progress_callback(total, expected)
-            if "video" not in _probe_streams(video_path):
-                raise RuntimeError("下载结果缺少视频轨道。")
-            return image_path, video_path, None
-        except Exception as exc:
-            video_path.unlink(missing_ok=True)
-            video_failures.append(
-                "画质 " + str(quality_index + 1) + "：" + str(exc).strip()[:120]
-            )
-
-    detail = video_failures[-1] if video_failures else "没有可用的动态视频地址。"
-    # Preserve the successfully downloaded still image and report the missing motion clip.
-    return image_path, None, "动态片段不可用：" + detail
+    chosen = formats[preferred_quality_index]
+    media_url = chosen.get("url")
+    if not media_url:
+        return image_path, None, "所选实况照片画质没有可用地址。"
+    headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}
+    headers.update(chosen.get("headers") or {})
+    try:
+        with requests.get(media_url, headers=headers, timeout=(8, 30), stream=True) as response:
+            response.raise_for_status()
+            expected = int(response.headers.get("Content-Length") or 0)
+            total = 0
+            last_progress = 0.0
+            if progress_callback:
+                progress_callback(0, expected)
+            with video_path.open("wb") as stream:
+                for chunk in response.iter_content(1024 * 512):
+                    if chunk:
+                        stream.write(chunk)
+                        total += len(chunk)
+                        now = time.monotonic()
+                        if progress_callback and now - last_progress >= 0.25:
+                            progress_callback(total, expected)
+                            last_progress = now
+            if expected > 0 and total != expected:
+                raise RuntimeError("下载文件大小与服务器声明不一致。")
+            if progress_callback:
+                progress_callback(total, expected)
+        if "video" not in _probe_streams(video_path):
+            raise RuntimeError("下载结果缺少视频轨道。")
+        return image_path, video_path, None
+    except Exception as exc:
+        video_path.unlink(missing_ok=True)
+        # Keep the still image, but never silently switch to another motion-video quality.
+        return image_path, None, "动态片段不可用（所选画质未切换）：" + str(exc).strip()[:120]
 
 
 def _download_gallery_zip(urls: list[str], output_dir: Path, referer: str = "") -> Path:
@@ -571,7 +565,7 @@ def parse(body: LinkIn):
         raise HTTPException(422, detail)
 
 
-def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_callback=None) -> tuple[Path, str, str]:
+def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_callback=None) -> tuple[Path, str, str, str | None]:
     kind = private.get("kind")
     if format_id.startswith("live_"):
         try:
@@ -590,7 +584,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
         )
         if not video_path:
             # The motion clip is unavailable: return the still image directly, never a ZIP.
-            return image_path, "实况照片原图" + image_path.suffix, "image/jpeg" if image_path.suffix.lower() in (".jpg", ".jpeg") else "application/octet-stream"
+            return image_path, "实况照片原图（动态片段不可用）" + image_path.suffix, "image/jpeg" if image_path.suffix.lower() in (".jpg", ".jpeg") else "application/octet-stream", warning
         if image_path.suffix.lower() not in (".jpg", ".jpeg"):
             raise RuntimeError("平台返回的实况原图不是 JPEG，暂时无法合成为手机动态照片；请切换原图来源后重试。")
         try:
@@ -605,7 +599,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             raise RuntimeError("动态照片合成或结构校验失败：" + (str(exc).strip()[:180] or "未知错误")) from exc
         motion_path = tmp / "实况照片.jpg"
         motion_path.write_bytes(result.data)
-        return motion_path, "实况照片.jpg", "image/jpeg"
+        return motion_path, "实况照片.jpg", "image/jpeg", None
 
     if format_id.startswith(("gallery_", "image_")):
         urls = private.get("urls") or private.get("image_urls") or []
@@ -621,12 +615,13 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
         failures = []
         for candidate in candidates[:3]:
             try:
-                return _download_image(
+                image_path, filename, mime = _download_image(
                     candidate,
                     tmp / ("image_" + str(index + 1)),
                     "https://www.douyin.com/" if is_douyin(url) else url,
                     progress_callback=progress_callback,
                 )
+                return image_path, filename, mime, None
             except Exception as exc:
                 failures.append(str(exc).strip()[:120])
         detail = failures[-1] if failures else "没有可用的图片地址。"
@@ -641,7 +636,7 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             raise RuntimeError("视频项目编号无效。")
         path = _download_yt_dlp(url, "best", tmp, entry_index=index, info_cache=private.get("info"),
                                 progress_callback=progress_callback)
-        return path, path.name, "video/mp4"
+        return path, path.name, "video/mp4", None
 
     if format_id.startswith("slide_") or kind in ("douyin-browser", "douyin-api"):
         parts = format_id.split("_")
@@ -657,7 +652,9 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
         variants = (item or {}).get("formats") or private.get("formats") or []
         if not variants:
             raise RuntimeError("没有找到该项目的视频资源。")
-        chosen = variants[min(quality_index, len(variants) - 1)]
+        if quality_index >= len(variants):
+            raise RuntimeError("所选画质不存在，请重新解析后选择。")
+        chosen = variants[quality_index]
         media_url = chosen.get("url")
         if not media_url:
             raise RuntimeError("所选画质没有可用地址。")
@@ -685,9 +682,9 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
                 if progress_callback:
                     progress_callback(total, expected)
             streams = _probe_streams(raw)
-            if "video" in streams and "audio" in streams:
-                return raw, "视频_" + str(index + 1) + ".mp4", "video/mp4"
-            raise RuntimeError("所选资源缺少视频轨道或音轨。")
+            if "video" in streams:
+                return raw, "视频_" + str(index + 1) + ".mp4", "video/mp4", None
+            raise RuntimeError("所选资源缺少视频轨道。")
         except Exception as direct_error:
             raw.unlink(missing_ok=True)
             # Never silently replace a user's selected quality with yt-dlp's
@@ -776,7 +773,7 @@ def _bundle_download(
                             "正在下载第 " + str(number) + "/" + str(total) + " 项：" + str(title),
                             read, total_bytes,
                         )
-                path, filename, _mime = _download_one(
+                path, filename, _mime, _warning = _download_one(
                     download_id, url, private, item_dir, progress_callback=transfer_progress
                 )
                 safe = "".join(
@@ -900,8 +897,9 @@ def download(body: LinkIn, format_id: str = Query(default="best", max_length=80)
             path = _bundle_download(selected_ids, payload, url, private, tmp)
             filename, mime = "ZH_Media_Downloads.zip", "application/zip"
         else:
-            path, filename, mime = _download_one(format_id, url, private, tmp)
-        return FileResponse(path, filename=filename, media_type=mime,
+            path, filename, mime, warning = _download_one(format_id, url, private, tmp)
+        response_headers = {"X-ZH-Warning": warning.encode("utf-8").hex()} if not (format_id in ("bundle", "all_images")) and warning else None
+        return FileResponse(path, filename=filename, media_type=mime, headers=response_headers,
                             background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True))
     except HTTPException:
         shutil.rmtree(tmp, ignore_errors=True)
