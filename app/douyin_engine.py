@@ -143,7 +143,17 @@ def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: bool = Tr
                              extractor._sign_play_candidate(top_play) if top_play else None)
             if top_candidate:
                 original_url, original_headers = top_candidate
-                if original_url not in {item["url"] for item in formats}:
+                existing_original = next((item for item in formats if item["url"] == original_url), None)
+                if existing_original is not None:
+                    # The original stream can be the same URL as one bitrate entry.
+                    # In that case, mark the existing option instead of silently losing
+                    # the original label just because URL de-duplication would skip it.
+                    existing_original["is_original"] = True
+                    existing_original["quality"] = "原视频"
+                    existing_original["height"] = existing_original.get("height") or top_play_addr.get("height") or video.get("height") or 0
+                    existing_original["width"] = existing_original.get("width") or top_play_addr.get("width") or video.get("width") or 0
+                    existing_original["bitrate"] = existing_original.get("bitrate") or top_play_addr.get("bit_rate") or 0
+                else:
                     formats.append({
                         "url": original_url,
                         "headers": original_headers,
