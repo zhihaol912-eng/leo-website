@@ -229,7 +229,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                     # the still image and its short motion clip.
                     selected = image_candidates[0]
                     index = len(items)
-                    image_urls_flat.append(selected)
+                    image_urls_flat.append(image_candidates)
                     items.append({
                         "index": index, "media_type": "live_photo",
                         "title": "实况照片 " + str(index + 1),
@@ -245,12 +245,12 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                         ],
                     })
                     item_private.append({"index": index, "media_type": "live_photo",
-                                         "image_url": selected, "formats": formats})
+                                         "image_urls": image_candidates, "formats": formats})
                 else:
                     if image_candidates:
                         selected = image_candidates[0]
                         image_index = len(image_urls_flat)
-                        image_urls_flat.append(selected)
+                        image_urls_flat.append(image_candidates)
                         path = urlparse(selected).path.lower()
                         image_kind = str(source_item.get("image_type") or source_item.get("format") or "").lower()
                         animation = path.endswith((".gif", ".apng")) or bool(source_item.get("is_animated")) or image_kind in ("gif", "animated")
