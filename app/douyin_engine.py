@@ -215,40 +215,61 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                 formats = _video_formats(extractor, video_data, detail) if video_data else []
                 # Preserve both a still image and its attached Live Photo video when
                 # the platform exposes both resources for the same gallery entry.
-                if image_candidates:
+                if image_candidates and formats:
+                    # A Live Photo is one gallery entry with two paired assets:
+                    # the still image and its short motion clip.
                     selected = image_candidates[0]
-                    image_index = len(image_urls_flat)
-                    image_urls_flat.append(selected)
-                    path = urlparse(selected).path.lower()
-                    image_kind = str(source_item.get("image_type") or source_item.get("format") or "").lower()
-                    animation = path.endswith((".gif", ".apng")) or bool(source_item.get("is_animated")) or image_kind in ("gif", "animated")
-                    image_index_in_feed = len(items)
-                    items.append({
-                        "index": image_index_in_feed, "media_type": "animation" if animation else "image",
-                        "title": ("动图 " if animation else "图片 ") + str(image_index + 1),
-                        "thumbnail": selected, "preview_url": selected,
-                        "download_id": "image_" + str(image_index),
-                    })
-                    item_private.append({"index": image_index_in_feed, "media_type": "image"})
-                if formats:
                     index = len(items)
-                    cover = image_candidates[0] if image_candidates else extractor._extract_first_url(
-                        video_data.get("cover") or video_data.get("origin_cover")
-                    )
+                    image_urls_flat.append(selected)
                     items.append({
-                        "index": index, "media_type": "video",
-                        "title": "实况视频 " + str(index + 1),
-                        "thumbnail": cover, "preview_url": formats[0]["url"],
-                        "download_id": "slide_" + str(index),
+                        "index": index, "media_type": "live_photo",
+                        "title": "实况照片 " + str(index + 1),
+                        "thumbnail": selected, "preview_url": selected,
+                        "live_video_preview": formats[0]["url"],
+                        "download_id": "live_" + str(index),
                         "formats": [
-                            {"format_id": "slide_" + str(index) + "_" + str(j),
+                            {"format_id": "live_" + str(index) + "_" + str(j),
                              "height": f.get("height") or None, "width": f.get("width") or None,
                              "bitrate": f.get("bitrate") or None, "filesize": f.get("filesize"), "ext": "mp4",
                              "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
                             for j, f in enumerate(formats)
                         ],
                     })
-                    item_private.append({"index": index, "media_type": "video", "formats": formats})
+                    item_private.append({"index": index, "media_type": "live_photo",
+                                         "image_url": selected, "formats": formats})
+                else:
+                    if image_candidates:
+                        selected = image_candidates[0]
+                        image_index = len(image_urls_flat)
+                        image_urls_flat.append(selected)
+                        path = urlparse(selected).path.lower()
+                        image_kind = str(source_item.get("image_type") or source_item.get("format") or "").lower()
+                        animation = path.endswith((".gif", ".apng")) or bool(source_item.get("is_animated")) or image_kind in ("gif", "animated")
+                        image_index_in_feed = len(items)
+                        items.append({
+                            "index": image_index_in_feed, "media_type": "animation" if animation else "image",
+                            "title": ("动图 " if animation else "图片 ") + str(image_index + 1),
+                            "thumbnail": selected, "preview_url": selected,
+                            "download_id": "image_" + str(image_index),
+                        })
+                        item_private.append({"index": image_index_in_feed, "media_type": "image"})
+                    if formats:
+                        index = len(items)
+                        cover = extractor._extract_first_url(video_data.get("cover") or video_data.get("origin_cover"))
+                        items.append({
+                            "index": index, "media_type": "video",
+                            "title": "视频 " + str(index + 1),
+                            "thumbnail": cover, "preview_url": formats[0]["url"],
+                            "download_id": "slide_" + str(index),
+                            "formats": [
+                                {"format_id": "slide_" + str(index) + "_" + str(j),
+                                 "height": f.get("height") or None, "width": f.get("width") or None,
+                                 "bitrate": f.get("bitrate") or None, "filesize": f.get("filesize"), "ext": "mp4",
+                                 "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                                for j, f in enumerate(formats)
+                            ],
+                        })
+                        item_private.append({"index": index, "media_type": "video", "formats": formats})
             top_video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
             top_formats = _video_formats(extractor, top_video, detail)
         else:
