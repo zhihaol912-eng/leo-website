@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.douyin_engine import parse_douyin_mature
+from app.motionphoto import convert as motionphoto_convert
 
 ROOT = Path(__file__).resolve().parent
 app = FastAPI(title="ZH Media Downloader", version="4.0.0")
@@ -587,14 +588,24 @@ def _download_one(format_id: str, url: str, private: dict, tmp: Path, progress_c
             preferred_quality_index=preferred_quality_index,
             output_dir=tmp,
         )
-        zip_path = tmp / "实况照片.zip"
-        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
-            archive.write(image_path, "实况照片原图" + image_path.suffix)
-            if video_path:
-                archive.write(video_path, "实况照片动态片段.mp4")
-            else:
-                archive.writestr("说明.txt", warning or "动态片段未能下载，ZIP 中仅包含原图。")
-        return zip_path, "实况照片.zip", "application/zip"
+        if not video_path:
+            # The motion clip is unavailable: return the still image directly, never a ZIP.
+            return image_path, "实况照片原图" + image_path.suffix, "image/jpeg" if image_path.suffix.lower() in (".jpg", ".jpeg") else "application/octet-stream"
+        if image_path.suffix.lower() not in (".jpg", ".jpeg"):
+            raise RuntimeError("平台返回的实况原图不是 JPEG，暂时无法合成为手机动态照片；请切换原图来源后重试。")
+        try:
+            still_bytes = image_path.read_bytes()
+            motion_bytes = video_path.read_bytes()
+            result = motionphoto_convert.build_motion_photo(
+                still_bytes,
+                motion_bytes,
+                motionphoto_convert.Options(vendor="oppo"),
+            )
+        except Exception as exc:
+            raise RuntimeError("动态照片合成或结构校验失败：" + (str(exc).strip()[:180] or "未知错误")) from exc
+        motion_path = tmp / "实况照片.jpg"
+        motion_path.write_bytes(result.data)
+        return motion_path, "实况照片.jpg", "image/jpeg"
 
     if format_id.startswith(("gallery_", "image_")):
         urls = private.get("urls") or private.get("image_urls") or []
