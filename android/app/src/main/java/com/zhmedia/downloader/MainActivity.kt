@@ -213,7 +213,10 @@ private fun DownloaderScreen(
                                     onClick = {
                                         val fmt = if (formats.length() > 0) formats.optJSONObject(quality)?.optString("format_id").orEmpty() else ""
                                         val base = item.optString("download_id", "best")
-                                        val id = if (fmt.isNotBlank()) fmt else base
+                                        val id = when (type) {
+                                            "live_photo" -> if (base.startsWith("live_")) "${base}_${quality}" else base
+                                            else -> if (fmt.isNotBlank()) fmt else base
+                                        }
                                         scope.launch {
                                             busy = true; message = "正在下载并保存到手机…"
                                             try { message = onDownload(link, id) }
