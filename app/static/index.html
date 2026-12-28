@@ -372,7 +372,7 @@ $("downloadCurrent").onclick=async()=>{
     if(id.startsWith("slide_")){
       const base=id.split("_");id=base.length>=2?base[0]+"_"+base[1]+"_"+Math.max(0,formatOptions(item).findIndex(x=>x.format_id===fmt)):id;
     }else if(fmt!=="best")id=fmt;
-  }
+  }else if(item.media_type==="live_photo" && fmt.startsWith("live_"))id=fmt;
   const button=$("downloadCurrent");button.disabled=true;
   say(item.media_type==="live_photo"?"正在合成并校验动态照片…":item.media_type==="live_photo_partial"?"正在保存 Live Photo 静态原图…":"正在准备文件并检查视频、音频轨道…");
   try{
