@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import ipaddress
 import subprocess
 import time
 import requests
@@ -84,15 +85,31 @@ def _probe_media_size(media: dict) -> int | None:
 
 
 def _probe_remote_video_metadata(url: str, headers: dict | None = None) -> dict:
-    """Read the actual video stream metadata from a CDN URL; return {} on failure."""
-    if not url:
+    """Read actual video metadata from an HTTP(S) CDN URL; reject local/non-web targets."""
+    if not isinstance(url, str) or not url:
+        return {}
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            return {}
+        host = parsed.hostname.rstrip(".").lower()
+        if host in ("localhost", "localhost.localdomain") or host.endswith((".localhost", ".local", ".internal")):
+            return {}
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            return {}
+    except (ValueError, TypeError):
         return {}
     header_lines = []
     for key, value in (headers or {}).items():
         if isinstance(key, str) and isinstance(value, str) and "\r" not in key + value and "\n" not in key + value:
             header_lines.append(f"{key}: {value}\r\n")
     command = [
-        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "ffprobe", "-protocol_whitelist", "http,https,tcp,tls,crypto",
+        "-v", "error", "-select_streams", "v:0",
         "-show_entries", "stream=codec_name,width,height,r_frame_rate,bit_rate",
         "-of", "json",
     ]
