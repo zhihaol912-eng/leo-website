@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0d">
+<meta name="theme-color" content="#f2f3f5">
 <title>ZH Media Downloader</title>
 <style>
 :root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#171717;background:#f7f7f7}
@@ -56,50 +56,56 @@ button:disabled{opacity:.5;cursor:wait}
 @media(max-width:560px){main{width:calc(100% - 18px);margin:14px auto 36px}.panel{padding:15px;border-radius:22px}.inputbox{padding:15px;border-radius:17px}.inputbox label{font-size:16px}.result-head h2{font-size:21px}.slide{min-height:225px}.actions{flex-direction:column}.arrow{width:36px;height:36px;font-size:21px}.arrow.left{left:7px}.arrow.right{right:7px}}
 </style>
 <style>
-:root{color:#ededf0;background:#0a0a0c}
-body{color:#ededf0;background:radial-gradient(ellipse at 50% -20%,#202126 0%,#0b0b0d 55%,#080809 100%)}
-.panel{background:#111216;border-color:#292a30;box-shadow:0 18px 60px #0008}
-.sub,.meta{color:#a3a4ad}
-.inputbox,.download-panel{background:#191a20}
-.inputbox label,.download-title{color:#f2f2f4}
-textarea{background:#0d0e12;color:#f1f1f3;box-shadow:inset 0 0 0 1px #30313a}
-textarea::placeholder{color:#777985}
-.primary,.action{background:#f1f1f2;color:#111116}
-.primary:hover,.action:hover{background:#fff}
-.helper,.note{color:#888b96}
-.status{background:#202127;color:#e2e2e6}
-.count{background:#25272e;color:#e4e4ea}
-.carousel{background:#050506;box-shadow:0 10px 34px #0008}
-.arrow{background:#e6e6e8;color:#111}
-.thumb{background:#202127}
-.thumb.active{border-color:#f1f1f3}
-.download-panel{border:1px solid #2a2b32}
-.quality{background:#0d0e12;color:#f2f2f4;border-color:#373943}
-.action.secondary{background:#202127;color:#f1f1f3;border-color:#373943}
+:root{color:#20242b;background:#f2f3f5}
+body{color:#20242b;background:linear-gradient(180deg,#f8f9fb 0%,#eceff3 100%)}
+.panel{background:#fff;border-color:#e1e5eb;box-shadow:0 16px 44px #25324712}
+.sub,.meta{color:#687385}
+.inputbox,.download-panel{background:#f1f3f6}
+.inputbox label,.download-title{color:#242a33}
+textarea{background:#fff;color:#20242b;box-shadow:inset 0 0 0 1px #dfe4eb}
+textarea::placeholder{color:#98a1ae}
+.primary,.action{background:#3c4655;color:#fff}
+.primary:hover,.action:hover{background:#303a48}
+.helper,.note{color:#788393}
+.status{background:#edf0f4;color:#4c5665}
+.count{background:#e8edf3;color:#48576a}
+.carousel{background:#e6e9ee;box-shadow:0 8px 26px #25324712}
+.slide,.slide img,.slide video{background:#e6e9ee}
+.slide .empty{color:#526071}
+.arrow{background:#fff;color:#273140}
+.thumb{background:#e2e6ec}
+.thumb.active{border-color:#475569}
+.download-panel{border:1px solid #e0e5ec}
+.quality{background:#fff;color:#252c36;border-color:#d8dee7}
+.action.secondary{background:#fff;color:#344052;border-color:#d6dde6}
 .source-current{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
-.source-summary{font-size:13px;color:#aeb0ba}
-.source-open{border:1px solid #555865;background:#252730;color:#f4f4f5;border-radius:10px;padding:9px 13px;font-weight:650}
-.source-modal{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:#0009;padding:16px}
+.source-summary{font-size:13px;color:#657184}
+.source-open{border:1px solid #d3dbe5;background:#fff;color:#344052;border-radius:10px;padding:9px 13px;font-weight:650}
+.source-modal{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:#17203355;padding:16px}
 .source-modal.show{display:flex}
-.source-sheet{width:min(100%,520px);max-height:min(75vh,680px);overflow:auto;background:#17181e;border:1px solid #383a44;border-radius:22px;padding:12px 14px max(16px,env(safe-area-inset-bottom));box-shadow:0 18px 70px #0009}
-.source-heading{text-align:center;color:#f4f4f5;font-size:17px;font-weight:700;padding:10px 4px 16px}
-.source-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:16px 12px;border:0;border-top:1px solid #30313a;background:transparent;color:#f2f2f4}
-.source-option.selected{color:#a9e8c2;background:#202b25}
+.source-sheet{width:min(100%,520px);max-height:min(75vh,680px);overflow:auto;background:#fff;border:1px solid #dfe4eb;border-radius:22px;padding:12px 14px max(16px,env(safe-area-inset-bottom));box-shadow:0 18px 70px #17203333}
+.source-heading{text-align:center;color:#273140;font-size:17px;font-weight:700;padding:10px 4px 16px}
+.source-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:16px 12px;border:0;border-top:1px solid #e8ecf1;background:transparent;color:#273140}
+.source-option.selected{color:#315b48;background:#edf5f0}
 .source-option-main{display:flex;flex-direction:column;gap:4px}
 .source-option-name{font-size:16px;font-weight:650}
-.source-option-detail{font-size:12px;color:#a1a3ad}
+.source-option-detail{font-size:12px;color:#758195}
 .source-option-size{font-size:14px;white-space:nowrap}
-.source-cancel{width:100%;margin-top:12px;padding:14px;border:0;border-radius:13px;background:#292a31;color:#f4f4f5;font:inherit}
-.source-quality{font-size:12px;color:#aeb0ba}
-
-.selection-tools{display:flex;align-items:center;gap:9px;margin:14px 2px 0;color:#aeb0ba;font-size:13px}
-.mini-action{border:1px solid #393b45;border-radius:999px;padding:8px 12px;background:#202127;color:#eee;font-weight:600}
-.mini-action.primary-mini{background:#e9e9ec;color:#111;border-color:#e9e9ec}
+.source-cancel{width:100%;margin-top:12px;padding:14px;border:0;border-radius:13px;background:#edf0f4;color:#344052;font:inherit}
+.source-quality{font-size:12px;color:#657184}
+.selection-tools{display:flex;align-items:center;gap:9px;margin:14px 2px 0;color:#657184;font-size:13px}
+.mini-action{border:1px solid #d7dee8;border-radius:999px;padding:8px 12px;background:#fff;color:#3c4655;font-weight:600}
+.mini-action.primary-mini{background:#3c4655;color:#fff;border-color:#3c4655}
 .mini-action:disabled{opacity:.35}
 .thumb-wrap{position:relative;flex:0 0 auto}
 .thumb-wrap .thumb{display:block}
-.pick-item{position:absolute;top:5px;left:5px;z-index:5;display:grid;place-items:center;width:23px;height:23px;border-radius:7px;background:#070708bb;backdrop-filter:blur(8px);cursor:pointer}
-.pick-item input{width:16px;height:16px;accent-color:#fff;margin:0}
+.pick-item{position:absolute;top:5px;left:5px;z-index:5;display:grid;place-items:center;width:23px;height:23px;border-radius:7px;background:#fffE;backdrop-filter:blur(8px);cursor:pointer}
+.pick-item input{width:16px;height:16px;accent-color:#475569;margin:0}
+.textarea-wrap{position:relative}
+.textarea-wrap textarea{padding-right:52px}
+.clear-input{position:absolute;right:10px;top:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#e9edf2;color:#596579;font-size:23px;line-height:1;padding:0}
+.clear-input[hidden]{display:none}
+.clear-input:active{background:#dce2ea}
 @media(max-width:560px){.selection-tools{flex-wrap:wrap}.selection-tools #selectedCount{flex:1 0 100%}.mini-action{flex:1}}
 </style>
 </head>
@@ -110,7 +116,7 @@ textarea::placeholder{color:#777985}
     <p class="sub">智能媒体解析 · 视频 · 图集 · 动图</p>
     <div class="inputbox">
       <label for="shareText">粘贴分享链接或整段分享文案</label>
-      <textarea id="shareText" placeholder="粘贴抖音、快手、B站、小红书等分享内容……"></textarea>
+      <div class="textarea-wrap"><textarea id="shareText" placeholder="粘贴抖音、快手、B站、小红书等分享内容……"></textarea><button id="clearInput" class="clear-input" type="button" aria-label="清空输入框" title="清空输入框" hidden>×</button></div>
       <button id="parseBtn" class="primary">开始解析</button>
     </div>
     <div class="helper">仅处理你有权访问和保存的公开内容；不破解付费、私密或 DRM 保护内容。</div>
@@ -158,6 +164,12 @@ textarea::placeholder{color:#777985}
 </div>
 <script>
 const $ = id => document.getElementById(id);
+const shareInput=$("shareText");
+const clearInput=$("clearInput");
+function syncClearButton(){clearInput.hidden=!shareInput.value}
+shareInput.addEventListener("input",syncClearButton);
+clearInput.addEventListener("click",()=>{shareInput.value="";syncClearButton();shareInput.focus()});
+syncClearButton();
 const state = {url:"",data:null,items:[],index:0,formatByItem:{},selected:new Set()};
 function say(message){$("status").textContent=message;$("status").classList.add("show")}
 function hideStatus(){$("status").classList.remove("show")}
