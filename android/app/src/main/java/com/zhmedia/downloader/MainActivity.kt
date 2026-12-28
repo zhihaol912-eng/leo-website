@@ -743,9 +743,15 @@ private fun RemoteImage(url: String, modifier: Modifier = Modifier) {
 private fun formatsFor(item: JSONObject, data: JSONObject, index: Int): List<JSONObject> {
     val formats = item.optJSONArray("formats") ?: (if (index == 0) data.optJSONArray("formats") else null) ?: JSONArray()
     return (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
+        .sortedWith(
+            compareByDescending<JSONObject> { it.optBoolean("is_original") || it.optString("note").contains("原视频") }
+                .thenByDescending { minOf(it.optInt("width"), it.optInt("height")) }
+                .thenByDescending { it.optLong("bitrate") }
+        )
 }
 
 private fun qualityLabel(format: JSONObject): String {
+    if (format.optBoolean("is_original")) return "原视频"
     val note = format.optString("note")
     if (note.contains("原视频") || note.contains("原始") || note.contains("original", ignoreCase = true)) return "原视频"
     val noteMatch = Regex("(2160|1440|1080|720|540|480|360)\\s*[pP]?").find(note)
