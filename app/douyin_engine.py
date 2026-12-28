@@ -6,6 +6,8 @@ this module. Public posts only: no private/paid/DRM/access-control bypass.
 from __future__ import annotations
 
 import asyncio
+import json
+import subprocess
 import time
 import requests
 import aiohttp
@@ -81,6 +83,32 @@ def _probe_media_size(media: dict) -> int | None:
     return None
 
 
+def _probe_remote_video_metadata(url: str, headers: dict | None = None) -> dict:
+    """Read the actual video stream metadata from a CDN URL; return {} on failure."""
+    if not url:
+        return {}
+    header_lines = []
+    for key, value in (headers or {}).items():
+        if isinstance(key, str) and isinstance(value, str) and "\\r" not in key + value and "\\n" not in key + value:
+            header_lines.append(f"{key}: {value}\\r\\n")
+    command = [
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=codec_name,width,height,r_frame_rate,bit_rate",
+        "-of", "json",
+    ]
+    if header_lines:
+        command.extend(["-headers", "".join(header_lines)])
+    command.append(url)
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=12, check=False)
+        if completed.returncode != 0:
+            return {}
+        streams = json.loads(completed.stdout or "{}").get("streams") or []
+        return streams[0] if streams and isinstance(streams[0], dict) else {}
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return {}
+
+
 def _attach_sizes(formats: list[dict]) -> None:
     # Probe every displayed option so the source picker can show real sizes.
     # Keep the wait bounded; if a CDN hides its length, the client displays "大小未知".
@@ -126,14 +154,20 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
                         video_aweme, candidates, session, choice=choice
                     )
                 if choice.source_first and promoted and promoted[0] != candidates[0]:
+                    # The web-detail width/height often describe a low-res preview,
+                    # not this ratio=default CDN stream. Probe the actual stream.
+                    stream = await asyncio.to_thread(
+                        _probe_remote_video_metadata, promoted[0][0], promoted[0][1]
+                    )
                     formats.append({
                         "url": promoted[0][0],
                         "headers": promoted[0][1],
-                        "height": video.get("height") or 0,
-                        "width": video.get("width") or 0,
-                        "bitrate": 0,
-                        "quality": "平台原画源",
-                        "codec": "",
+                        "height": stream.get("height") or 0,
+                        "width": stream.get("width") or 0,
+                        "bitrate": stream.get("bit_rate") or 0,
+                        "quality": "平台高画质源",
+                        "codec": stream.get("codec_name") or "",
+                        "fps": stream.get("r_frame_rate") or "",
                         "filesize": choice.source_bytes,
                         "is_original": True,
                     })
@@ -167,8 +201,8 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
             "quality": entry.get("gear_name") or entry.get("quality_type") or entry.get("quality") or "",
             "codec": entry.get("codec_type") or "",
         })
-    # Keep the main play_addr as a distinct "original video" option when the
-    # platform exposes it separately from its transcoded bit_rate variants.
+    # Keep the main play_addr as a fallback playback source, not as proof of
+    # the uploaded original: it may itself be a low-resolution transcode.
     top_play_addr = video.get("play_addr")
     if isinstance(top_play_addr, dict):
         top_urls = [u for u in (top_play_addr.get("url_list") or []) if isinstance(u, str) and u]
@@ -183,8 +217,7 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
                     # The original stream can be the same URL as one bitrate entry.
                     # In that case, mark the existing option instead of silently losing
                     # the original label just because URL de-duplication would skip it.
-                    existing_original["is_original"] = True
-                    existing_original["quality"] = "原视频"
+                    existing_original["quality"] = existing_original.get("quality") or "平台播放源"
                     existing_original["height"] = existing_original.get("height") or top_play_addr.get("height") or video.get("height") or 0
                     existing_original["width"] = existing_original.get("width") or top_play_addr.get("width") or video.get("width") or 0
                     existing_original["bitrate"] = existing_original.get("bitrate") or top_play_addr.get("bit_rate") or 0
@@ -195,9 +228,9 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
                         "height": top_play_addr.get("height") or video.get("height") or 0,
                         "width": top_play_addr.get("width") or video.get("width") or 0,
                         "bitrate": top_play_addr.get("bit_rate") or 0,
-                        "quality": "原视频",
+                        "quality": "平台播放源",
                         "codec": "",
-                        "is_original": True,
+                        "is_original": False,
                     })
     if not formats:
         video_aweme = dict(aweme)
@@ -218,10 +251,10 @@ async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: boo
     # highest pixel area first, then bitrate; preserve stable ordering for equal tiers.
     formats.sort(
         key=lambda f: (
-            1 if f.get("is_original") else 0,
-            min(int(f.get("width") or 0), int(f.get("height") or 0)),
-            int(f.get("bitrate") or 0),
             int(f.get("width") or 0) * int(f.get("height") or 0),
+            min(int(f.get("width") or 0), int(f.get("height") or 0)),
+            1 if f.get("is_original") else 0,
+            int(f.get("bitrate") or 0),
         ),
         reverse=True,
     )
