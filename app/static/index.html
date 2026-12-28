@@ -304,6 +304,30 @@ body[data-theme="moonlight"] .primary,body[data-theme="moonlight"] .action:not(.
 body.motion-off *,body.motion-off *::before,body.motion-off *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(max-width:420px){.theme-entry{padding:7px 9px;font-size:11px}.theme-grid{gap:8px}.theme-art{height:78px}}
 </style>
+<style id="zh-theme-final-overrides">
+body[data-theme] .theme-dialog{background:var(--zh-panel);color:var(--zh-ink);border-color:var(--zh-border)}
+body[data-theme] .theme-dialog-head button{background:var(--zh-field);color:var(--zh-ink)}
+body[data-theme] .theme-dialog .theme-dialog-sub{color:var(--zh-muted)}
+body[data-theme] .theme-settings{border-color:var(--zh-border);color:var(--zh-muted)}
+body[data-theme] .theme-card[aria-pressed="true"]{border-color:var(--zh-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--zh-accent) 20%,transparent)}
+body[data-theme] .theme-motion input{accent-color:var(--zh-accent)}
+body[data-theme] .source-sheet{background:var(--zh-panel);border-color:var(--zh-border);color:var(--zh-ink)}
+body[data-theme] .source-heading{color:var(--zh-ink)}
+body[data-theme] .source-option{border-color:var(--zh-border);color:var(--zh-ink)}
+body[data-theme] .source-option.selected{color:var(--zh-accent);background:color-mix(in srgb,var(--zh-accent) 10%,transparent)}
+body[data-theme] .source-option-detail,body[data-theme] .source-option-size{color:var(--zh-muted)}
+body[data-theme] .source-cancel{background:var(--zh-field);color:var(--zh-ink)}
+body[data-theme] .web-password-card{background:var(--zh-panel);border-color:var(--zh-border);color:var(--zh-ink)}
+body[data-theme] .web-password-title{color:var(--zh-ink)}
+body[data-theme] .web-password-hint{color:var(--zh-muted)}
+body[data-theme] .web-password-input{background:var(--zh-field);color:var(--zh-ink);border-color:var(--zh-border)}
+body[data-theme] .web-password-input:focus{border-color:var(--zh-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--zh-accent) 12%,transparent)}
+body[data-theme] .web-password-cancel{background:var(--zh-field);color:var(--zh-ink)}
+body[data-theme] .web-password-submit{background:var(--zh-accent);color:#fff}
+body[data-theme] .empty-media{background:var(--zh-panel);border-color:var(--zh-border);color:var(--zh-muted)}
+body[data-theme="sky"] .brand,body[data-theme="cafe"] .brand,body[data-theme="sky"] .result-head h2,body[data-theme="cafe"] .result-head h2,body[data-theme="sky"] .download-title,body[data-theme="cafe"] .download-title{color:var(--zh-ink)}
+body[data-theme="sky"] .sub,body[data-theme="sky"] .helper,body[data-theme="sky"] .meta,body[data-theme="sky"] .note,body[data-theme="cafe"] .sub,body[data-theme="cafe"] .helper,body[data-theme="cafe"] .meta,body[data-theme="cafe"] .note{color:var(--zh-muted)}
+</style>
 </head>
 <body>
 <header class="app-header">
