@@ -50,7 +50,7 @@ def _probe_media_size(media: dict) -> int | None:
                 if value and value.isdigit() and int(value) > 0:
                     return int(value)
                 content_range = response.headers.get("Content-Range", "")
-                match = __import__("re").search(r"/(\\d+)$", content_range)
+                match = __import__("re").search(r"/(\d+)$", content_range)
                 if match:
                     return int(match.group(1))
         finally:
@@ -64,7 +64,7 @@ def _probe_media_size(media: dict) -> int | None:
                                 allow_redirects=True, stream=True)
         try:
             content_range = response.headers.get("Content-Range", "")
-            match = __import__("re").search(r"/(\\d+)$", content_range)
+            match = __import__("re").search(r"/(\d+)$", content_range)
             if match:
                 return int(match.group(1))
             value = response.headers.get("Content-Length")
