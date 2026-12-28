@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                 DownloaderScreen(
                     initialText = sharedText,
                     onParse = { link -> parse(link) },
-                    onDownload = { link, id -> download(link, id) }
+                    onDownload = { link, id, progress -> download(link, id, progress) }
                 )
             }
         }
@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
         } finally { connection.disconnect() }
     }
 
-    private suspend fun download(link: String, formatId: String): String = withContext(Dispatchers.IO) {
+    private suspend fun download(link: String, formatId: String, onProgress: (Long, Long) -> Unit): String = withContext(Dispatchers.IO) {
         val encoded = URLEncoder.encode(formatId, "UTF-8")
         val connection = (URL("$API_BASE/api/download?format_id=$encoded").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -142,8 +142,19 @@ class MainActivity : ComponentActivity() {
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("无法创建手机下载文件")
             try {
+                val totalBytes = connection.getHeaderFieldLong("Content-Length", -1L)
+                var downloadedBytes = 0L
                 contentResolver.openOutputStream(uri)?.use { output ->
-                    connection.inputStream.use { input -> input.copyTo(output, 256 * 1024) }
+                    connection.inputStream.use { input ->
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            downloadedBytes += read
+                            onProgress(downloadedBytes, totalBytes)
+                        }
+                    }
                 } ?: throw IllegalStateException("无法写入下载文件")
                 values.clear()
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
@@ -162,11 +173,14 @@ class MainActivity : ComponentActivity() {
 private fun DownloaderScreen(
     initialText: String,
     onParse: suspend (String) -> JSONObject,
-    onDownload: suspend (String, String) -> String
+    onDownload: suspend (String, String, (Long, Long) -> Unit) -> String
 ) {
     var link by remember { mutableStateOf(initialText) }
     var result by remember { mutableStateOf<JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var progressKnown by remember { mutableStateOf(false) }
+    var downloadStatus by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("粘贴分享内容，或从抖音等应用分享至 ZH MEDIA。") }
     var activeTab by remember { mutableStateOf("视频") }
     var sourceItem by remember { mutableStateOf<JSONObject?>(null) }
@@ -291,7 +305,26 @@ private fun DownloaderScreen(
                 }
             }
 
-            item { Text(message, color = Muted, style = MaterialTheme.typography.bodySmall) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (busy && downloadStatus.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandGreen)
+                            Spacer(Modifier.width(8.dp))
+                            Text(downloadStatus, color = Ink, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.weight(1f))
+                            if (progressKnown) Text((downloadProgress * 100).toInt().toString() + "%", color = BrandGreen, fontWeight = FontWeight.Bold)
+                        }
+                        LinearProgressIndicator(
+                            progress = { if (progressKnown) downloadProgress else 0f },
+                            modifier = Modifier.fillMaxWidth().height(7.dp),
+                            color = BrandGreen,
+                            trackColor = Color(0xFFDDE7E1)
+                        )
+                    }
+                    Text(message, color = if (!busy && (message.contains("已保存") || message.contains("已分别保存"))) BrandGreen else Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
 
             result?.let { data ->
                 item {
@@ -394,12 +427,30 @@ private fun DownloaderScreen(
                                             tasks.forEachIndexed { taskIndex, formatId ->
                                                 message = "正在分别保存第 ${taskIndex + 1}/${tasks.size} 项…"
                                                 try {
-                                                    onDownload(link, formatId)
+                                                    downloadStatus = "正在保存第 " + (taskIndex + 1) + "/" + tasks.size + " 项"
+                                                    downloadProgress = 0f
+                                                    progressKnown = false
+                                                    onDownload(link, formatId) { bytes, total ->
+                                                        scope.launch {
+                                                            if (total > 0) {
+                                                                progressKnown = true
+                                                                downloadProgress = (bytes.toFloat() / total).coerceIn(0f, 1f)
+                                                                downloadStatus = "第 " + (taskIndex + 1) + "/" + tasks.size + " 项 · " +
+                                                                    "%.1f".format(bytes / 1048576f) + " / " + "%.1f".format(total / 1048576f) + " MB"
+                                                            } else {
+                                                                downloadStatus = "第 " + (taskIndex + 1) + "/" + tasks.size + " 项 · 已接收 " +
+                                                                    "%.1f".format(bytes / 1048576f) + " MB"
+                                                            }
+                                                        }
+                                                    }
                                                     completed++
                                                 } catch (e: Exception) {
                                                     failures += e.message ?: "下载失败"
                                                 }
                                             }
+                                            downloadProgress = 1f
+                                            progressKnown = true
+                                            downloadStatus = "下载任务完成"
                                             message = if (failures.isEmpty()) "已分别保存 $completed 个文件到手机「下载」目录，没有生成 ZIP。"
                                                 else "已保存 $completed 项，另有 ${failures.size} 项失败：${failures.first()}"
                                             if (failures.isEmpty()) selectedMedia = emptySet()
@@ -432,9 +483,29 @@ private fun DownloaderScreen(
                                 scope.launch {
                                     busy = true
                                     message = "正在下载并保存到手机…"
-                                    try { message = onDownload(link, formatId) }
-                                    catch (e: Exception) { message = e.message ?: "下载失败" }
-                                    finally { busy = false }
+                                    downloadProgress = 0f
+                                    progressKnown = false
+                                    downloadStatus = "正在连接下载源…"
+                                    try {
+                                        message = onDownload(link, formatId) { bytes, total ->
+                                            scope.launch {
+                                                if (total > 0) {
+                                                    progressKnown = true
+                                                    downloadProgress = (bytes.toFloat() / total).coerceIn(0f, 1f)
+                                                    downloadStatus = "%.1f".format(bytes / 1048576f) + " / " +
+                                                        "%.1f".format(total / 1048576f) + " MB"
+                                                } else {
+                                                    downloadStatus = "已接收 " + "%.1f".format(bytes / 1048576f) + " MB"
+                                                }
+                                            }
+                                        }
+                                        downloadProgress = 1f
+                                        progressKnown = true
+                                        downloadStatus = "下载完成"
+                                    } catch (e: Exception) {
+                                        message = e.message ?: "下载失败"
+                                        downloadStatus = "下载失败"
+                                    } finally { busy = false }
                                 }
                             }
                         )
