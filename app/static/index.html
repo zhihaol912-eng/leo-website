@@ -108,50 +108,121 @@ textarea::placeholder{color:#98a1ae}
 .clear-input:active{background:#dce2ea}
 @media(max-width:560px){.selection-tools{flex-wrap:wrap}.selection-tools #selectedCount{flex:1 0 100%}.mini-action{flex:1}}
 </style>
+<style>
+:root{color:#233044;background:#f2f5f8}
+body{color:#233044;background:linear-gradient(180deg,#f7f9fb 0%,#edf1f5 100%)}
+.app-header{background:#0bb86a;color:#fff;box-shadow:0 5px 20px #0bb86a22}
+.app-header-inner{width:min(960px,calc(100% - 28px));margin:0 auto;height:58px;display:flex;align-items:center;gap:10px}
+.brand-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#ffffff28;font-size:13px;font-weight:850;letter-spacing:-.5px}
+.app-header-name{font-size:15px;font-weight:800;letter-spacing:1.2px}
+.app-header-caption{margin-left:auto;font-size:12px;color:#e0ffef}
+main{width:min(960px,calc(100% - 28px));margin:25px auto 48px}
+.panel{background:transparent;border:0;border-radius:0;padding:0;box-shadow:none}
+.page-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 2px 18px}
+.brand{font-size:clamp(26px,4.8vw,34px);font-weight:800;letter-spacing:-.8px;margin:0;color:#202c3c}
+.sub{color:#758194;margin:5px 0 0;font-size:14px}
+.platform-pill{border-radius:999px;padding:7px 12px;background:#e2f7ec;color:#0a9b58;font-size:12px;font-weight:700;white-space:nowrap}
+.inputbox{background:#fff;border:1px solid #e0e7ee;border-radius:20px;padding:17px;box-shadow:0 8px 26px #24364b0c}
+.inputbox label{color:#344256;font-size:14px;font-weight:750;margin:0 0 10px}
+.textarea-wrap textarea{background:#f6faf8;color:#253246;border:1px solid #cfe8dc;border-radius:13px;min-height:100px;padding:14px 48px 14px 14px;font-size:15px}
+.textarea-wrap textarea:focus{box-shadow:0 0 0 3px #0bb86a18;border-color:#0bb86a}
+.textarea-wrap textarea::placeholder{color:#a1acb8}
+.clear-input{right:9px;top:9px;background:#e8f0eb;color:#5b6e62}
+.input-actions{display:flex;gap:10px;margin-top:12px}
+.input-actions button{margin:0;min-height:45px;font-weight:750;border-radius:12px}
+.primary{flex:1;background:#0bb86a;color:#fff;box-shadow:0 5px 14px #0bb86a26}
+.primary:hover{background:#08a95f}
+.clear-link{flex:0 0 34%;background:#eef7f2;color:#168a56;border:1px solid #d1ecdd}
+.helper{color:#929dac;margin:10px 3px 0}
+.status{background:#eaf7ef;color:#247c52;border:1px solid #d8f0e2}
+.result{margin-top:25px}
+.result-head{align-items:center;margin:0 2px 12px}
+.result-head h2{font-size:21px;color:#283548}
+.meta{color:#7d8999;margin:4px 0 0}
+.count{background:#e7f7ed;color:#148d54;border-radius:999px}
+.category-tabs{display:flex;gap:8px;background:#e9eef3;padding:5px;border-radius:14px;margin:0 0 14px}
+.category-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border-radius:10px;background:transparent;color:#687587;font-size:14px;font-weight:700}
+.category-tab span{font-size:11px;color:inherit;opacity:.72}
+.category-tab.active{background:#fff;color:#079d59;box-shadow:0 2px 7px #26384b12}
+.title-panel{background:#fff;border:1px solid #e1e7ed;border-radius:17px;padding:18px;box-shadow:0 7px 22px #25364a0a}
+.title-panel-label{font-size:12px;color:#8792a0;font-weight:700}
+.title-text{font-size:17px;line-height:1.65;color:#2b3748;margin:8px 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.title-copy{border:1px solid #cae8d8;background:#f1faf5;color:#128c54;border-radius:10px;padding:10px 15px;font-weight:700}
+.carousel{background:#e9edf2;border-radius:18px;box-shadow:0 8px 24px #23364a0a}
+.slide,.slide img,.slide video{background:#e9edf2}
+.slide{min-height:240px}
+.media-tag{background:#0d9b5c;color:#fff}
+.arrow{background:#fff;color:#334155;box-shadow:0 3px 14px #27374b18}
+.carousel-meta{color:#8994a2}
+.download-panel{margin-top:14px;background:#fff;border:1px solid #e0e7ee;border-radius:17px;padding:15px;box-shadow:0 7px 22px #25364a0a}
+.download-title{font-size:16px;color:#273548}
+.download-panel .count{font-size:12px}
+.source-current{margin-top:12px}
+.source-summary{color:#536174;font-size:13px;font-weight:650}
+.source-open{border:1px solid #b9e3cc;background:#f1faf5;color:#0b9957;border-radius:10px;font-weight:750}
+.actions{display:flex;gap:9px;margin-top:13px}
+.action{border-radius:11px;padding:12px 11px;font-size:14px;min-height:46px}
+.action:not(.secondary){background:#0bb86a;color:#fff;box-shadow:0 4px 12px #0bb86a25}
+.action.secondary{background:#f3faf6;color:#138b55;border:1px solid #d0ebdc}
+.selection-tools{color:#788597}
+.mini-action{background:#fff;color:#4c5b6f;border:1px solid #dbe3ea}
+.mini-action.primary-mini{background:#0bb86a;color:#fff;border-color:#0bb86a}
+.thumb{background:#e8edf2}
+.thumb.active{border-color:#0bb86a}
+.thumb span{background:#0a9b5c}
+.note{color:#8490a0}
+.source-modal{background:#14233766}
+.source-sheet{background:#fff;border:1px solid #e1e7ed;border-radius:22px 22px 0 0;box-shadow:0 -12px 42px #20334920;padding:14px 14px max(18px,env(safe-area-inset-bottom))}
+.source-heading{color:#39475a;font-size:17px;padding:12px 4px 16px}
+.source-option{min-height:64px;border-top:1px solid #edf0f3;color:#263449;padding:17px 12px}
+.source-option.selected{color:#078f51;background:#eff9f3}
+.source-option-detail{color:#8793a2}
+.source-option-size{font-weight:650;color:#4b5a6e}
+.source-cancel{background:#eff2f5;color:#546175;border-radius:12px}
+@media(min-width:700px){.app-header-inner{height:62px}.panel{max-width:860px;margin:0 auto}.slide{min-height:340px}.download-panel{padding:19px}.actions{justify-content:flex-start}.actions .action{min-width:160px;flex:0 1 auto}}
+@media(max-width:560px){main{width:calc(100% - 20px);margin:17px auto 32px}.app-header-inner{width:calc(100% - 24px)}.inputbox{padding:13px;border-radius:17px}.input-actions{gap:8px}.clear-link{flex-basis:34%}.category-tab{font-size:13px;gap:5px;min-height:42px}.slide{min-height:220px}.actions{flex-wrap:wrap}.actions .action{flex:1 1 42%}.actions #downloadCurrent{flex-basis:56%}.source-option{min-height:66px}}
+</style>
 </head>
 <body>
+<header class="app-header">
+  <div class="app-header-inner"><span class="brand-mark">ZH</span><span class="app-header-name">ZH MEDIA</span><span class="app-header-caption">智能媒体提取</span></div>
+</header>
 <main>
   <section class="panel">
-    <h1 class="brand">ZH Media Downloader</h1>
-    <p class="sub">智能媒体解析 · 视频 · 图集 · 动图</p>
+    <div class="page-heading"><div><h1 class="brand">媒体解析器</h1><p class="sub">解析 · 预览 · 选择画质 · 保存</p></div><span class="platform-pill">多平台支持</span></div>
     <div class="inputbox">
-      <label for="shareText">粘贴分享链接或整段分享文案</label>
+      <label for="shareText">分享链接或分享文案</label>
       <div class="textarea-wrap"><textarea id="shareText" placeholder="粘贴抖音、快手、B站、小红书等分享内容……"></textarea><button id="clearInput" class="clear-input" type="button" aria-label="清空输入框" title="清空输入框" hidden>×</button></div>
-      <button id="parseBtn" class="primary">开始解析</button>
+      <div class="input-actions"><button id="clearLinkBtn" class="clear-link" type="button">清空链接</button><button id="parseBtn" class="primary">开始提取</button></div>
     </div>
     <div class="helper">仅处理你有权访问和保存的公开内容；不破解付费、私密或 DRM 保护内容。</div>
     <div id="status" class="status" role="status"></div>
 
     <section id="result" class="result">
-      <div class="result-head">
-        <h2>解析结果</h2>
-        <span id="itemCount" class="count">0 项</span>
+      <div class="result-head"><div><h2>提取结果</h2><div id="meta" class="meta"></div></div><span id="itemCount" class="count">0 项</span></div>
+      <div id="categoryTabs" class="category-tabs">
+        <button class="category-tab active" data-tab="video" type="button">▣ 视频 <span id="videoCount">0</span></button>
+        <button class="category-tab" data-tab="image" type="button">▧ 图片 <span id="imageCount">0</span></button>
+        <button class="category-tab" data-tab="title" type="button">▤ 标题</button>
       </div>
-      <div id="meta" class="meta"></div>
-      <div class="carousel-shell">
-        <button id="prevBtn" class="arrow left" aria-label="上一个媒体">‹</button>
-        <div id="carousel" class="carousel" aria-label="解析出的媒体，可左右滑动"></div>
-        <button id="nextBtn" class="arrow right" aria-label="下一个媒体">›</button>
+      <div id="titlePanel" class="title-panel" hidden><div class="title-panel-label">作品标题</div><div id="titleText" class="title-text"></div><button id="copyTitle" class="title-copy" type="button">复制标题</button></div>
+      <div id="mediaWorkspace">
+        <div class="carousel-shell">
+          <button id="prevBtn" class="arrow left" aria-label="上一个媒体">‹</button>
+          <div id="carousel" class="carousel" aria-label="解析出的媒体，可左右滑动"></div>
+          <button id="nextBtn" class="arrow right" aria-label="下一个媒体">›</button>
+        </div>
+        <div class="carousel-meta"><span id="currentLabel">1 / 1</span><span>左右滑动切换媒体</span></div>
+        <div class="selection-tools"><span id="selectedCount">已选 0 项</span><button id="selectAll" class="mini-action" type="button">全选</button><button id="downloadSelected" class="mini-action primary-mini" type="button" disabled>打包下载已选</button></div>
+        <div id="thumbs" class="thumbs"></div>
+        <div class="download-panel">
+          <div class="download-row"><span id="downloadTitle" class="download-title">保存当前媒体</span><span id="downloadKind" class="count">视频</span></div>
+          <select id="quality" class="quality" aria-label="选择视频画质" hidden></select>
+          <div id="sourceCurrent" class="source-current" hidden><span id="sourceSummary" class="source-summary">当前视频源</span><button id="sourceOpen" class="source-open" type="button">切换视频源 ⇄</button></div>
+          <div class="actions"><button id="copyLink" class="action secondary" type="button">复制分享链接</button><button id="downloadCurrent" class="action">保存当前媒体</button><button id="downloadAll" class="action secondary" hidden>打包下载图片</button></div>
+        </div>
+        <p id="sourceNote" class="note"></p>
       </div>
-      <div class="carousel-meta"><span id="currentLabel">1 / 1</span><span>左右滑动浏览全部内容</span></div>
-      <div class="selection-tools"><span id="selectedCount">已选 0 项</span><button id="selectAll" class="mini-action" type="button">全选</button><button id="downloadSelected" class="mini-action primary-mini" type="button" disabled>打包下载已选</button></div>
-      <div id="thumbs" class="thumbs"></div>
-      <div class="download-panel">
-        <div class="download-row">
-          <span id="downloadTitle" class="download-title">下载当前媒体</span>
-          <span id="downloadKind" class="count">视频</span>
-        </div>
-        <select id="quality" class="quality" aria-label="选择视频画质" hidden></select>
-        <div id="sourceCurrent" class="source-current" hidden>
-          <span id="sourceSummary" class="source-summary">当前视频源</span>
-          <button id="sourceOpen" class="source-open" type="button">切换视频源 ⇄</button>
-        </div>
-        <div class="actions">
-          <button id="downloadCurrent" class="action">下载当前媒体</button>
-          <button id="downloadAll" class="action secondary" hidden>打包下载全部图片</button>
-        </div>
-      </div>
-      <p id="sourceNote" class="note"></p>
     </section>
   </section>
 </main>
