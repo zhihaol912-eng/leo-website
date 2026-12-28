@@ -263,7 +263,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                     "formats": [
                         {"format_id": "slide_0_" + str(j), "height": f.get("height") or None,
                          "width": f.get("width") or None, "bitrate": f.get("bitrate") or None,
-                         "ext": "mp4", "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
+                         "ext": "mp4", "filesize": f.get("filesize"), "has_audio": None, "note": f.get("quality") or f.get("codec") or ""}
                         for j, f in enumerate(top_formats)
                     ],
                 })
