@@ -213,7 +213,7 @@ function formatLabel(f){
   const height=Number(f.height||0);
   if(height>0)return String(height)+"P";
   const note=String(f.note||"");
-  const match=note.match(/(\\d{3,4})\\s*[pP]?/);
+  const match=note.match(/(\d{3,4})\s*[pP]?/);
   if(match)return match[1]+"P";
   if(/最高|原始|original/i.test(note))return "最高可用画质";
   return "平台视频源";
