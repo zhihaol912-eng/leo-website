@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import time
 import requests
+import aiohttp
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -31,7 +32,7 @@ def _extractor(api_client: DouyinAPIClient):
     instance = _MediaExtractor.__new__(_MediaExtractor)
     instance.api_client = api_client
     instance.config = SimpleNamespace(get=lambda key, default=None: {
-        "video_quality": "highest"
+        "video_quality": "original"
     }.get(key, default))
     return instance
 
@@ -102,10 +103,43 @@ def _attach_sizes(formats: list[dict]) -> None:
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: bool = True) -> list[dict]:
+async def _video_formats(extractor, video: dict, aweme: dict, *, probe_size: bool = True, probe_original: bool = True) -> list[dict]:
     if not isinstance(video, dict):
         return []
     formats: list[dict] = []
+    # The web-detail bit_rate ladder can omit the platform's original source.
+    # Probe the independent ratio=default play endpoint before enumerating
+    # transcodes. Only promote it when the upstream probe confirms a real
+    # video response and its actual byte length is larger than the best
+    # advertised playback track.
+    if probe_original:
+        video_aweme = dict(aweme)
+        video_aweme["video"] = video
+        candidates = extractor._build_video_url_candidates(video_aweme)
+        if candidates:
+            choice = SimpleNamespace(source_bytes=None, playback_reason=None, source_first=False)
+            try:
+                async with aiohttp.ClientSession() as session:
+                    promoted = await extractor._maybe_promote_original_candidate(
+                        video_aweme, candidates, session, choice=choice
+                    )
+                if choice.source_first and promoted and promoted[0] != candidates[0]:
+                    selected = extractor._pick_preferred_play_addr(video, "highest") or {}
+                    formats.append({
+                        "url": promoted[0][0],
+                        "headers": promoted[0][1],
+                        "height": video.get("height") or 0,
+                        "width": video.get("width") or 0,
+                        "bitrate": 0,
+                        "quality": "平台原画源",
+                        "codec": "",
+                        "filesize": choice.source_bytes,
+                        "is_original": True,
+                    })
+            except Exception:
+                # Original probing is best-effort. Keep the normal playback
+                # candidates available if Douyin changes or blocks this route.
+                pass
     bit_rates = video.get("bit_rate") or []
     for entry in bit_rates:
         if not isinstance(entry, dict):
@@ -255,7 +289,7 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                 index = len(items)
                 image_candidates = _image_urls(extractor, source_item)
                 video_data = source_item.get("video") if isinstance(source_item.get("video"), dict) else {}
-                formats = _video_formats(extractor, video_data, detail, probe_size=True) if video_data else []
+                formats = await _video_formats(extractor, video_data, detail, probe_size=True) if video_data else []
                 # Preserve both a still image and its attached Live Photo video when
                 # the platform exposes both resources for the same gallery entry.
                 if image_candidates and formats:
@@ -319,10 +353,10 @@ async def _resolve(url: str) -> tuple[dict, dict]:
                         })
                         item_private.append({"index": index, "media_type": "video", "formats": formats})
             top_video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
-            top_formats = _video_formats(extractor, top_video, detail, probe_size=True)
+            top_formats = await _video_formats(extractor, top_video, detail, probe_size=True)
         else:
             video = detail.get("video") if isinstance(detail.get("video"), dict) else {}
-            top_formats = _video_formats(extractor, video, detail)
+            top_formats = await _video_formats(extractor, video, detail)
             if top_formats:
                 cover = extractor._extract_first_url(video.get("cover") or video.get("origin_cover") or video.get("dynamic_cover"))
                 items.append({
