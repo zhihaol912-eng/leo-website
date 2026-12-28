@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import ipaddress
 import subprocess
 import threading
 import time
@@ -43,10 +42,22 @@ def _extractor(api_client: DouyinAPIClient):
     return instance
 
 
+def _is_safe_douyin_cdn_url(url: str) -> bool:
+    """Only probe public HTTP(S) URLs on the observed Douyin CDN host family."""
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            return False
+        host = parsed.hostname.rstrip(".").lower()
+        return host == "zjcdn.com" or host.endswith(".zjcdn.com")
+    except (ValueError, TypeError):
+        return False
+
+
 def _probe_media_size(media: dict) -> int | None:
     """Best-effort size probe; never guess when the CDN hides its length."""
     url = media.get("url")
-    if not isinstance(url, str) or not url:
+    if not isinstance(url, str) or not _is_safe_douyin_cdn_url(url):
         return None
     headers = {"User-Agent": "Mozilla/5.0"}
     headers.update(media.get("headers") or {})
@@ -89,29 +100,18 @@ def _probe_remote_video_metadata(url: str, headers: dict | None = None) -> dict:
     """Read actual video metadata from an HTTP(S) CDN URL; reject local/non-web targets."""
     if not isinstance(url, str) or not url:
         return {}
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
-            return {}
-        host = parsed.hostname.rstrip(".").lower()
-        if host in ("localhost", "localhost.localdomain") or host.endswith((".localhost", ".local", ".internal")):
-            return {}
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            address = None
-        if address is not None and not address.is_global:
-            return {}
-    except (ValueError, TypeError):
+    if not _is_safe_douyin_cdn_url(url):
         return {}
+    probe_headers = {"User-Agent": "Mozilla/5.0"}
+    probe_headers.update(headers or {})
     header_lines = []
-    for key, value in (headers or {}).items():
+    for key, value in probe_headers.items():
         if isinstance(key, str) and isinstance(value, str) and "\r" not in key + value and "\n" not in key + value:
             header_lines.append(f"{key}: {value}\r\n")
     # Refuse simple HTTP redirects before invoking ffprobe. The candidate URL
     # originates from Douyin's public media metadata; never follow a redirect here.
     try:
-        with requests.get(url, headers=headers or {}, timeout=(1.5, 2.0),
+        with requests.get(url, headers=probe_headers, timeout=(1.5, 2.0),
                           allow_redirects=False, stream=True) as response:
             if response.is_redirect or response.is_permanent_redirect or response.status_code >= 400:
                 return {}
