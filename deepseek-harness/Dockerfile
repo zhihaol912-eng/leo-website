@@ -13,7 +13,7 @@ RUN npm install --global @deepseek-ai/dsh
 RUN mkdir -p /home/node/workspace /app \
     && chown -R node:node /home/node /app
 
-COPY --chown=node:node start.sh /app/start.sh
+COPY --chown=node:node deepseek-harness/start.sh /app/start.sh
 
 USER node
 WORKDIR /home/node/workspace
