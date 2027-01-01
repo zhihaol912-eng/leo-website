@@ -6,6 +6,10 @@ if [ -z "$BIND_IP" ]; then
   echo "Could not determine container bind IP" >&2
   exit 1
 fi
+if [ ! -d "$DSH_HOME/profiles/web/node_modules/@haitang/dsh-memory" ]; then
+  dsh plugin --profile web add "@haitang/dsh-memory@0.6.2"
+fi
+
 if [ -n "${RAILWAY_PUBLIC_DOMAIN:-}" ]; then
   exec dsh --profile web --no-open --host "$BIND_IP" --port "$PORT" \
     --public-url "https://${RAILWAY_PUBLIC_DOMAIN}/" \
