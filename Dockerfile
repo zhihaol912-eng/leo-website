@@ -8,7 +8,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git bash python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm install --global @deepseek-ai/dsh@0.4.0-rc.2
+RUN npm install --global @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.7.0
 
 RUN mkdir -p /home/node/workspace /app \
     && chown -R node:node /home/node /app
